@@ -21,7 +21,11 @@ python3 -m http.server 8000     # then open http://localhost:8000/
 
 Fly the toy airplane with the keyboard. The six gauges and a clock screen are drawn on canvases; click **Connect a panel** and the
 panel shows the same picture as the screen. Without a panel the dashboard works on its own, and the Connect button
-only appears in browsers that have WebUSB.
+only appears in browsers that have WebUSB. Add `?mock=1` to the address to try the panel UI with two pretend panels.
+
+A newly connected panel starts on the **input test** screen (also mirrored on the page): a picture of the panel's
+buttons and knobs that lights up the moment you press or turn one, with click counters, the last event
+("Right knob: +1 (clockwise)") and the LED states. Hold UP + DOWN together to leave it.
 
 ## Connect, draw, read a knob
 
@@ -56,7 +60,9 @@ panels.reconnect();                                   // next visit: reopens all
   - `clear()`, `close()`
   - events `button` `{control, pressed}`, `knob` `{knob, delta}`, `input` (raw reports), `disconnect`, `error`
   - `userData`: free space for your app (the demo keeps each panel's gauge choice here)
-- `createMockPanels(n)`: pretend panels for tests (`press`, `release`, `turn`, `frames`, `leds`, `pixel`).
+- `createInputTest(panel)`: the setup/debug screen above. `draw(ctx)` paints it on any 320x240 canvas, `onChange`
+  fires on every press or turn so you can redraw at once, `wantsExit` is true while UP + DOWN are held.
+- `createMockPanels(n)`: pretend panels for tests (`press`, `release`, `click`, `turn`, `frames`, `leds`, `pixel`).
 
 ### More than one panel
 

@@ -3,7 +3,7 @@ import { makeWorld } from './world.js';
 import { makePlaneModel, makeFlight, stepFlight, placeModel } from './plane.js';
 import { GAUGES, WIDTH, HEIGHT } from './gauges.js';
 import { drawClock } from './clock.js';
-import { FlightPanels } from '../src/index.js';
+import { FlightPanels, createInputTest, createMockPanels } from '../src/index.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,8 +54,10 @@ function readControls() {
 }
 
 // ---------------------------------------------------------------- the panel(s)
-const panels = new FlightPanels();
-const support = FlightPanels.support();
+// Add ?mock=1 to the address to try everything with two pretend panels (no hardware needed).
+const mock = new URLSearchParams(location.search).has('mock') ? createMockPanels(2, { serials: ['MOCK-A', ''] }) : null;
+const panels = new FlightPanels(mock ? { usb: mock.usb, hid: mock.hid } : {});
+const support = mock ? { usb: true, hid: true, secure: true } : FlightPanels.support();
 
 // The Connect buttons only appear where the browser can actually talk to USB devices.
 if (support.usb && support.secure) {
@@ -81,20 +83,28 @@ function log(text) {
   while ($('log').children.length > 40) $('log').lastChild.remove();
 }
 
-// Each panel gets its own row in the page: its id (so you can label the real panel), a gauge picker, and status.
+// Each panel gets its own row in the page: its id (so you can label the real panel), a screen picker, a status line,
+// and a mirror of its input test screen. A new panel starts on the input test, so you can check every button and
+// knob right away; the page mirror works even if the panel's own screen stays dark.
+const INPUT_TEST = -1;     // the screen picker's value for the input test
+
 panels.addEventListener('connect', (e) => {
   const panel = e.detail.panel;
-  panel.userData.gauge = panels.panels.indexOf(panel) % SCREENS.length;   // second panel starts on a different gauge
   const row = document.createElement('div');
   row.className = 'panelRow';
-  row.innerHTML = `<b></b> shows <select></select> <span class="status"></span>`;
+  row.innerHTML = `<b></b> shows <select></select> <span class="status"></span><br><canvas width="320" height="240" class="mirror"></canvas>`;
   row.querySelector('b').textContent = `Panel “${panel.id}”`;
   const select = row.querySelector('select');
+  select.add(new Option('Input test', INPUT_TEST));
   SCREENS.forEach((g, i) => select.add(new Option(g.name, i)));
-  select.value = panel.userData.gauge;
   select.onchange = () => showGauge(panel, +select.value);
+  const mirror = row.querySelector('canvas');
   panel.userData.row = row; panel.userData.select = select;
+  panel.userData.mirror = mirror; panel.userData.mirrorCtx = mirror.getContext('2d', { willReadFrequently: true });
+  panel.userData.test = createInputTest(panel);
+  panel.userData.test.onChange = () => drawInputTest(panel);   // redraw the moment something is pressed
   $('panelList').append(row);
+  showGauge(panel, INPUT_TEST);
   updateRow(panel);
   log(`panel “${panel.id}” connected`);
 
@@ -108,27 +118,45 @@ panels.addEventListener('disconnect', (e) => { e.detail.panel.userData.row?.remo
 
 function updateRow(panel) {
   panel.userData.row.querySelector('.status').textContent = panel.buttonsConnected ? 'knobs + buttons linked' : 'screen only (click “Connect knobs & buttons”)';
+  if (panel.userData.gauge === INPUT_TEST) drawInputTest(panel);
+}
+
+// Draw the input test on the page mirror, and send that same canvas to the panel.
+function drawInputTest(panel) {
+  if (panel.userData.gauge !== INPUT_TEST || panel.userData.pairButton) return;
+  panel.userData.test.draw(panel.userData.mirrorCtx);
+  panel.drawCanvas(panel.userData.mirror);
 }
 
 function showGauge(panel, index) {
-  panel.userData.gauge = (index + SCREENS.length) % SCREENS.length;
+  panel.userData.gauge = index === INPUT_TEST ? INPUT_TEST : (index + SCREENS.length) % SCREENS.length;
   panel.userData.select.value = panel.userData.gauge;
+  panel.userData.mirror.hidden = panel.userData.gauge !== INPUT_TEST;
   // light the LED of the button that picks the gauge on screen, and both arrows (there is always a next/previous)
-  panel.setLeds({ 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, [panel.userData.gauge + 1]: true, 7: true, 8: true });
+  const leds = { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: true, 8: true };
+  if (panel.userData.gauge >= 0 && panel.userData.gauge < 6) leds[panel.userData.gauge + 1] = true;
+  if (panel.userData.gauge === INPUT_TEST) { leds[7] = false; leds[8] = false; }
+  panel.setLeds(leds).then(() => drawInputTest(panel));
 }
 
-// Default controls:  S1-S6 pick a gauge,  right knob or UP/DOWN = next/previous gauge,
+// Default controls:  S1-S6 pick a gauge,  right knob or UP/DOWN = next/previous screen,
 // left knob = adjust the gauge on screen (heading bug on Heading, altimeter setting on Altimeter).
+// On the input test every control only lights up; hold UP + DOWN together to leave it.
 function onButton(panel, { control, pressed }) {
+  log(`panel “${panel.id}”: ${control} ${pressed ? 'pressed' : 'released'}`);
+  if (panel.userData.gauge === INPUT_TEST) {
+    if (panel.userData.test.wantsExit) showGauge(panel, 0);
+    return;
+  }
   if (!pressed) return;
-  log(`panel “${panel.id}”: ${control}`);
   if (/^S[1-6]$/.test(control)) showGauge(panel, +control[1] - 1);
   if (control === 'UP') showGauge(panel, panel.userData.gauge - 1);
   if (control === 'DOWN') showGauge(panel, panel.userData.gauge + 1);
 }
 
 function onKnob(panel, { knob, delta }) {
-  log(`panel “${panel.id}”: ${knob} knob ${delta > 0 ? 'clockwise ↻' : 'counter-clockwise ↺'}`);
+  log(`panel “${panel.id}”: ${knob} knob ${delta > 0 ? '+1 clockwise ↻' : '-1 counter-clockwise ↺'}`);
+  if (panel.userData.gauge === INPUT_TEST) return;
   if (knob === 'right') { showGauge(panel, panel.userData.gauge + delta); return; }
   const name = SCREENS[panel.userData.gauge].name;
   if (name === 'Heading') flight.headingBug = ((flight.headingBug + delta - 1) % 360 + 360) % 360 + 1;
@@ -155,7 +183,9 @@ function frame(now) {
   if (now - lastPanelSend > 100) {
     lastPanelSend = now;
     for (const panel of panels.panels) {
-      if (!panel.userData.pairButton) panel.drawCanvas(dashboard[panel.userData.gauge].canvas);
+      if (panel.userData.pairButton) continue;                    // the "press S1" linking screen is showing
+      if (panel.userData.gauge === INPUT_TEST) drawInputTest(panel);   // keeps the knob glow fading
+      else panel.drawCanvas(dashboard[panel.userData.gauge].canvas);
     }
   }
   // highlight the gauges some panel is showing
@@ -167,4 +197,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // for tests and curious developers: window.demo.flight, window.demo.panels
-window.demo = { flight, panels, dashboard };
+window.demo = { flight, panels, dashboard, mock };

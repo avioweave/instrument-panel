@@ -199,3 +199,44 @@ test('two panels reconnect after a reload, each with its own id', async () => {
   const list = await after.reconnect();
   assert.deepEqual(list.map((p) => p.id), ['MOCK1', 'MOCK2']);
 });
+
+// ---------------------------------------------------------------- input test screen
+import { createInputTest } from '../src/index.js';
+
+// a pretend 2D canvas context that just records text, so the screen can be checked without a browser
+function fakeCtx() {
+  const texts = [];
+  return new Proxy({ texts }, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (key === 'fillText') return (s) => texts.push(String(s));
+      return () => {};
+    },
+    set() { return true; },
+  });
+}
+
+test('input test screen follows buttons, knobs and LEDs', async () => {
+  const mock = createMockPanel();
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid, minFrameMs: 0 });
+  const panel = await panels.connect(); await panels.connectButtons(); await settle();
+  const screen = createInputTest(panel);
+  let changes = 0;
+  screen.onChange = () => changes++;
+  mock.press('S2');
+  assert.ok(screen.held.has('S2'));
+  assert.equal(screen.last, 'S2 button: pressed');
+  mock.release('S2');
+  mock.turn('right', 3); mock.turn('left', -2);
+  assert.deepEqual(screen.knobs, { left: -2, right: 3 });
+  assert.equal(screen.last, 'Left knob: -1 (counter-clockwise)');
+  assert.ok(changes >= 8);
+  await panel.setLed(4, true);
+  mock.press('UP'); mock.press('DOWN');
+  assert.ok(screen.wantsExit);
+  const ctx = fakeCtx();
+  screen.draw(ctx);
+  assert.ok(ctx.texts.includes('+3') && ctx.texts.includes('-2'));
+  assert.ok(ctx.texts.some((s) => s.startsWith('LEDs 1-8') && s.includes('○ ○ ○ ● ○')));
+  assert.ok(ctx.texts.includes(`INPUT TEST · ${panel.id}`));
+});

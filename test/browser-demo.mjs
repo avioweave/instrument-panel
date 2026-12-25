@@ -2,7 +2,9 @@
 //   python3 -m http.server 8765 &   then   node test/browser-demo.mjs http://127.0.0.1:8765/ [out-dir]
 // Checks: no page errors, gauges are drawn, the toy plane takes off with the keyboard, and the exact canvas the
 // dashboard shows reaches two mock panels (each with its own gauge).
-import { chromium } from 'playwright';
+// require() honours NODE_PATH (ESM imports don't), so a shared Playwright install works: NODE_PATH=... node ...
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
 
 const url = process.argv[2] || 'http://127.0.0.1:8765/';
 const out = process.argv[3] || '.';
@@ -58,8 +60,44 @@ const panelCheck = await page.evaluate(async () => {
   return { ids: [a.id, b.id], diffA: same(bus.panels[0], d[0].canvas), diffB: same(bus.panels[1], d[4].canvas), framesA: bus.panels[0].frames.length, framesB: bus.panels[1].frames.length };
 });
 console.log('panels', JSON.stringify(panelCheck));
+
+// the real page UI with two pretend panels (?mock=1): connect both, link buttons by "press S1/S2", input test first
+const page2 = await browser.newPage({ viewport: { width: 1200, height: 1400 } });
+page2.on('pageerror', (e) => errors.push(String(e)));
+await page2.goto(url + '?mock=1');
+await page2.waitForFunction(() => window.demo, null, { timeout: 60000 });
+await page2.click('#connect'); await page2.click('#connect');
+await page2.click('#connectButtons'); await page2.click('#connectButtons');
+await page2.waitForTimeout(500);
+const ui2 = await page2.evaluate(async () => {
+  const { panels, mock } = window.demo;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = { ids: panels.panels.map((p) => p.id), screens: panels.panels.map((p) => p.userData.gauge) };
+  mock.panels[1].click('S2'); await wait(50); mock.panels[0].click('S1'); await wait(50);   // link buttons
+  out.linked = panels.panels.map((p) => p.buttonsConnected);
+  mock.panels[0].turn('right', 2); mock.panels[0].press('S4');
+  await wait(400);
+  out.testA = { knobs: panels.panels[0].userData.test.knobs, last: panels.panels[0].userData.test.last };
+  out.screenAfterPress = panels.panels[0].userData.gauge;            // still the input test (-1)
+  mock.panels[0].release('S4');
+  out.frameA = mock.panels[0].frames.length;
+  // mirror on the page == what the panel got
+  const c = panels.panels[0].userData.mirror.getContext('2d').getImageData(0, 0, 320, 240).data;
+  let diff = 0;
+  for (const [x, y] of [[30, 125], [160, 44], [288, 20]]) { const p = mock.panels[0].pixel(x, y), i = (y * 320 + x) * 4; diff += Math.abs(p[0] - c[i]) + Math.abs(p[1] - c[i + 1]) + Math.abs(p[2] - c[i + 2]); }
+  out.mirrorDiff = diff;
+  // leave the test with UP + DOWN, then the right knob steps through screens; panel B keeps its own screen
+  mock.panels[0].press('UP'); mock.panels[0].press('DOWN'); mock.panels[0].release('UP'); mock.panels[0].release('DOWN');
+  mock.panels[0].turn('right', 1);
+  out.after = panels.panels.map((p) => p.userData.gauge);
+  out.leds = { a: { ...mock.panels[0].leds }, b: { ...mock.panels[1].leds } };
+  return out;
+});
+console.log('ui2', JSON.stringify(ui2));
+await page2.screenshot({ path: `${out}/demo-mock.png`, fullPage: true });
 console.log('errors', JSON.stringify(errors));
 await browser.close();
-const ok = ui.gauges === 7 && !f.onGround && f.alt > 650 && panelCheck.diffA === 0 && panelCheck.diffB === 0 && !errors.length;
+const ok2 = ui2.linked.every(Boolean) && ui2.testA.knobs.right === 2 && ui2.screenAfterPress === -1 && ui2.mirrorDiff === 0 && ui2.after[0] === 1 && ui2.after[1] === -1;
+const ok = ok2 && ui.gauges === 7 && !f.onGround && f.alt > 650 && panelCheck.diffA === 0 && panelCheck.diffB === 0 && !errors.length;
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);

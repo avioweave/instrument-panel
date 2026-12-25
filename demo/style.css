@@ -17,3 +17,4 @@ select { font: inherit; background: #1f2a36; color: inherit; border: 1px solid #
 .panelRow { margin-top: 10px; }
 .panelRow .status { color: #8b98a5; font-size: 13px; margin-left: 6px; }
 .log { font: 12px/1.5 ui-monospace, monospace; color: #b8c4d0; max-height: 180px; overflow: auto; padding-left: 18px; }
+.mirror { width: 320px; max-width: 100%; margin-top: 6px; border-radius: 8px; border: 1px solid #3a4756; }
