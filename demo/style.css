@@ -1,0 +1,19 @@
+/* style.css - plain, dark, readable. */
+body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: #0d1116; color: #e6edf3; }
+header, main { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+h1 small { font-weight: 400; color: #8b98a5; }
+#view { width: 100%; height: 46vh; min-height: 260px; display: block; border-radius: 10px; background: #8fc1ea; }
+.readout { font-variant-numeric: tabular-nums; color: #9fd2ff; }
+.dashboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.dashboard figure { margin: 0; text-align: center; }
+.dashboard canvas { width: 100%; height: auto; border-radius: 8px; border: 2px solid transparent; display: block; }
+.dashboard figure.onPanel canvas { border-color: #ffd166; }   /* a panel is showing this gauge */
+.dashboard figcaption { font-size: 13px; color: #8b98a5; }
+.panelBox, .help { margin-top: 18px; padding: 12px 16px; background: #151b22; border-radius: 10px; }
+button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #3a4756; background: #1f2a36; color: inherit; cursor: pointer; }
+button:hover { background: #2a3847; }
+select { font: inherit; background: #1f2a36; color: inherit; border: 1px solid #3a4756; border-radius: 6px; padding: 3px; }
+.hint { color: #8b98a5; font-size: 13px; margin-left: 8px; }
+.panelRow { margin-top: 10px; }
+.panelRow .status { color: #8b98a5; font-size: 13px; margin-left: 6px; }
+.log { font: 12px/1.5 ui-monospace, monospace; color: #b8c4d0; max-height: 180px; overflow: auto; padding-left: 18px; }

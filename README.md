@@ -1,0 +1,167 @@
+# Web Flight Panel (working name)
+
+Drive a USB flight instrument panel straight from a web page. The panel is simply a 320 × 240 colour screen with
+eight LEDs, eight buttons and two knobs, so you can draw **anything** on it: gauges, a map, a clock, a score.
+This library shows any canvas on its screen, lights its LEDs, and reads its buttons and knobs. Plain JavaScript modules, no dependencies, no build step.
+
+Works with the **Logitech G Flight Instrument Panel** (formerly Saitek Pro Flight Instrument Panel),
+USB id `06A3:A2AE`. Not made, endorsed or supported by Logitech; the names are used only to say which hardware
+this talks to.
+
+> Status: 0.1.0, unreleased. Built from published protocol notes and tested against a mock panel; first real
+> hardware test still to come.
+
+## Try the demo
+
+Open `index.html` through any web server (GitHub Pages works as is: static files, relative paths):
+
+```sh
+python3 -m http.server 8000     # then open http://localhost:8000/
+```
+
+Fly the toy airplane with the keyboard. The six gauges and a clock screen are drawn on canvases; click **Connect a panel** and the
+panel shows the same picture as the screen. Without a panel the dashboard works on its own, and the Connect button
+only appears in browsers that have WebUSB.
+
+## Connect, draw, read a knob
+
+```js
+import { FlightPanels } from './src/index.js';
+
+const panels = new FlightPanels();
+connectButton.onclick = async () => {                 // browsers only show the USB chooser after a click
+  const panel = await panels.connect();               // the screen and LEDs (WebUSB)
+  await panels.connectButtons();                      // the buttons and knobs (WebHID)
+  panel.drawCanvas(myCanvas);                         // any 320x240 canvas; call it as often as you like
+  panel.setLed(1, true);                              // LED next to S1
+  panel.addEventListener('knob', (e) => console.log(e.detail.knob, e.detail.delta));   // 'right', +1
+  panel.addEventListener('button', (e) => console.log(e.detail.control, e.detail.pressed));   // 'S3', true
+};
+panels.reconnect();                                   // next visit: reopens allowed panels, no chooser
+```
+
+## API in short
+
+- `new FlightPanels(options)`: finds panels. Options: `minFrameMs` (default 200), `flip`, `rgb`, `reverseKnobs`,
+  `drawPrompts`.
+  - `connect()` → a `FlightPanel` (shows the chooser; call it from a click)
+  - `connectButtons()` links a panel's buttons and knobs (second chooser)
+  - `reconnect()` reopens every panel the site is already allowed to use; `permittedDevices()` lists them
+  - `panels` lists the open panels; events `connect`, `disconnect`, `buttons`, `pairing`
+- `FlightPanel`: one physical panel.
+  - `id`: the USB serial number if the panel has one, otherwise `panel 1`, `panel 2`… in connection order
+  - `drawCanvas(canvasOrImageData)`: newest picture wins, unchanged pictures are skipped, at most one picture
+    every `minFrameMs`
+  - `setLed(index, on)` / `setLeds({...})`: 1-6 = S1-S6, 7 = up arrow, 8 = down arrow
+  - `clear()`, `close()`
+  - events `button` `{control, pressed}`, `knob` `{knob, delta}`, `input` (raw reports), `disconnect`, `error`
+  - `userData`: free space for your app (the demo keeps each panel's gauge choice here)
+- `createMockPanels(n)`: pretend panels for tests (`press`, `release`, `turn`, `frames`, `leds`, `pixel`).
+
+### More than one panel
+
+Every panel is its own `FlightPanel` with its own picture, LEDs and events. Screens are told apart by USB serial
+number, or by connection order when there is none; show `panel.id` so you can label the real panels.
+The buttons arrive through WebHID, which does not report serial numbers. With one panel they link by themselves.
+With several, each unlinked screen shows **"press S1"**, **"press S2"**…; pressing that button on that panel links
+them. This happens again after a reload when two or more panels are connected.
+
+## Browser support
+
+| Browser | Screen + LEDs (WebUSB) | Buttons + knobs (WebHID) |
+| --- | --- | --- |
+| Chrome, Edge (desktop) | yes | yes |
+| Opera and other Chromium browsers | usually | usually |
+| Firefox, Safari | no (dashboard only) | no |
+
+Both APIs need a **secure context**: `https://…` or `http://localhost`. Each needs a click on a button the first
+time (the browser asks which device to allow); after that `reconnect()` works without asking.
+
+USB 2.0 full speed limits the picture rate: a full screen is 230,400 bytes, so expect about 4-5 pictures a second.
+The library sends a new picture only when the last one arrived and the picture changed.
+
+### macOS
+
+Nothing to install and no extra steps. There is no macOS driver for the panel, so no kernel driver holds its
+display interface, and Chrome's guidance for macOS is that a site "can connect to the device and claim any
+interfaces that aren't claimed by a kernel driver or another application". macOS's own HID driver takes the
+button interface, which is exactly what WebHID reads. Quit any other app that talks to the panel first.
+(Not yet confirmed on real hardware.)
+
+### Windows
+
+The official Saitek/Logitech driver package (DirectOutput) installs its own kernel driver (`SaidA2AE.sys`,
+listed as "Flight Instrument Panel (Bulk)") on the panel's display interface, `USB\VID_06A3&PID_A2AE&MI_01`.
+Chrome's WebUSB on Windows can only open interfaces that use Microsoft's generic **WinUSB** driver, so while the
+Logitech driver owns the interface, `connect()` fails with "Access denied" or "Unable to claim interface". The
+buttons (the HID interface) use the built-in Windows HID driver and are not affected.
+
+Two ways around it:
+
+1. **Don't install the Logitech package** on that PC. Windows then has no driver for the display interface; give it
+   WinUSB as in step 2.
+2. **Switch the display interface to WinUSB with [Zadig](https://zadig.akeo.ie/):** Options → List All Devices,
+   pick the panel's **Interface 1** entry (the bulk one, not the HID Interface 0), choose WinUSB, and click
+   Replace Driver. The Logitech software can no longer use the panel while it's switched.
+   **To switch back:** Device Manager → find the panel's interface (under "Universal Serial Bus devices") →
+   Uninstall device, tick "Attempt to remove the driver for this device", unplug the panel, then reinstall or repair
+   the Logitech driver package and plug the panel back in.
+
+### Linux
+
+No kernel driver claims the display interface, but your user needs permission to open the device. A udev rule,
+for example `/etc/udev/rules.d/70-flight-panel.rules`:
+
+```
+SUBSYSTEM=="usb", ATTRS{idVendor}=="06a3", ATTRS{idProduct}=="a2ae", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="06a3", ATTRS{idProduct}=="a2ae", MODE="0660", TAG+="uaccess"
+```
+
+then `sudo udevadm control --reload` and replug the panel.
+
+## If something looks wrong
+
+- Picture upside down: `new FlightPanels({ flip: false })`. Red and blue swapped: `{ rgb: true }`.
+- Knobs turn the wrong way (some panels are wired backwards): `{ reverseKnobs: true }`.
+- Panel missing from the button chooser: the browser blocks its HID interface; the screen still works.
+  Listen to the `input` event to see raw reports while testing.
+
+## How it works (protocol)
+
+The panel is a composite USB device:
+
+- **Interface 0, HID**: one interrupt endpoint, 2-byte reports, a big-endian bitmask
+  (S1-S6 = bits 8-13, left knob = bits 14-15, up/down = bits 0-1, right knob = bits 2-3; knob bits pulse once per
+  click).
+- **Interface 1, vendor-specific**: bulk OUT for commands and pictures, bulk IN for replies.
+
+Each command is a 44-byte header of eleven big-endian 32-bit words; word 5 is the request:
+`0x0A` init, `0x06` set image (word 2 = 230,400 bytes, the picture follows), `0x18` set LED (word 7 = LED 1-8,
+word 8 = on/off), `0x13` clear. Word 1 is 1 for every request after init. The panel answers each command with a
+44-byte reply that repeats the request number. Pictures are 320 × 240, 3 bytes per pixel in blue-green-red order,
+rows bottom-up (the pixel layout of a 24-bit BMP file).
+
+### Sources
+
+Reimplemented from the documented behaviour below; no code was copied from any of them.
+
+- EasyNetDev, **Saitek-FIP** ([GitHub](https://github.com/EasyNetDev/Saitek-FIP),
+  [GitLab](https://gitlab.com/EasyNetDev/Saitek-FIP), Apache-2.0): USB captures of the Windows software (init,
+  image, LED, clear requests and replies), the pixel layout, and the ~200 ms picture interval.
+- leenr, **directoutput-libusb** ([GitHub](https://github.com/leenr/directoutput-libusb), MIT): header field
+  layout, request numbers, the HID + vendor interface split and the button bitmask.
+- Logitech/Saitek **DirectOutput SDK** documentation (shipped with the Windows driver package, cited only; nothing
+  from it is redistributed here): what the panel exposes (soft buttons, LEDs, 320 × 240 24-bit images, pages).
+- Chrome for Developers, [Building a device for WebUSB](https://developer.chrome.com/docs/capabilities/build-for-webusb)
+  (platform notes on Windows drivers) and the WebUSB spec's blocked interface classes (why buttons use WebHID).
+
+## Tests
+
+```sh
+node --test test/                 # library against the mock panels (no hardware, no browser)
+node test/browser-demo.mjs URL    # demo page smoke test with Playwright
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

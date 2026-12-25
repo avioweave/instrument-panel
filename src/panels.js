@@ -1,0 +1,186 @@
+// panels.js - finds flight instrument panels and keeps track of all of them (one, two, or more).
+//
+//   const panels = new FlightPanels();
+//   button.onclick = async () => { const panel = await panels.connect(); await panels.connectButtons(); };
+//   await panels.reconnect();        // after a reload: reopens every panel this site may already use, no chooser
+//
+// Every physical panel becomes one FlightPanel (panel.js) with its own id, picture, LEDs and events.
+//
+// Panel ids: the USB serial number when the panel reports one, otherwise "panel 1", "panel 2"... in the order
+// they were connected. Show the id in your page so you can label the real panels.
+//
+// Linking buttons to screens: the buttons arrive through WebHID as a separate device, and WebHID does not tell
+// us the serial number. With one panel that's no problem. With several, each unlinked screen asks you to press a
+// different button ("Press S1", "Press S2", ...); whichever button you press tells us which screen it belongs to.
+//
+// Events (FlightPanels is an EventTarget):
+//   'connect'     detail { panel }                 a panel's screen is ready
+//   'disconnect'  detail { panel }                 a panel was unplugged or closed
+//   'buttons'     detail { panel }                 a panel's buttons and knobs are linked
+//   'pairing'     detail { panel, button }         please show "press <button>" on this panel (drawn for you
+//                                                  automatically when the browser has OffscreenCanvas)
+//   'log' / 'error'  detail { panel?, message }
+import { FlightPanel } from './panel.js';
+import { VENDOR_ID, PRODUCT_ID, W, H, reportMask, BITS } from './protocol.js';
+
+export const FILTERS = [{ vendorId: VENDOR_ID, productId: PRODUCT_ID }];
+const isPanel = (d) => d.vendorId === VENDOR_ID && d.productId === PRODUCT_ID;
+const SOFT = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
+
+export class FlightPanels extends EventTarget {
+  /**
+   * @param {object} [o]  { usb, hid } default to navigator.usb / navigator.hid (tests pass mocks);
+   *                      every other option (minFrameMs, flip, rgb, reverseKnobs) is passed to each FlightPanel.
+   *                      drawPrompts: false to draw the "press S1" pairing screens yourself.
+   */
+  constructor(o = {}) {
+    super();
+    const { usb, hid, drawPrompts = true, ...panelOptions } = o;
+    this.usb = usb !== undefined ? usb : globalThis.navigator?.usb;
+    this.hid = hid !== undefined ? hid : globalThis.navigator?.hid;
+    this.panelOptions = panelOptions;
+    this.drawPrompts = drawPrompts;
+    this.panels = [];            // every open panel, in connection order
+    this.count = 0;              // how many panels were ever connected (for "panel N" ids)
+    this.waitingButtons = [];    // HID devices not linked to a screen yet
+    this.usb?.addEventListener?.('disconnect', (e) => this._usbGone(e.device));
+    this.hid?.addEventListener?.('disconnect', (e) => this._hidGone(e.device));
+  }
+
+  /** What this browser can do. WebUSB is needed for the screens, WebHID for the buttons and knobs. */
+  static support() {
+    const n = globalThis.navigator || {};
+    return { usb: !!n.usb, hid: !!n.hid, secure: globalThis.isSecureContext !== false };
+  }
+
+  _emit(type, detail) { const e = new Event(type); e.detail = detail; this.dispatchEvent(e); }
+
+  /** Show the browser's USB chooser (must be called from a click), open the chosen panel and return it. */
+  async connect() {
+    if (!this.usb) throw new Error('This browser has no WebUSB. Use Chrome or Edge on a secure (https) page.');
+    const device = await this.usb.requestDevice({ filters: FILTERS });
+    return this._add(device);
+  }
+
+  /** USB devices this site is already allowed to use (no chooser needed). */
+  async permittedDevices() {
+    return ((await this.usb?.getDevices?.()) || []).filter(isPanel);
+  }
+
+  /** Reopen every panel (screens and buttons) the site may already use. Returns the list of open panels. */
+  async reconnect() {
+    for (const device of await this.permittedDevices()) {
+      try { await this._add(device); } catch (e) { this._emit('error', { message: e.message }); }
+    }
+    for (const hidDevice of ((await this.hid?.getDevices?.()) || []).filter(isPanel)) this._offerButtons(hidDevice);
+    return this.panels;
+  }
+
+  /** Show the browser's HID chooser (must be called from a click) and link the chosen buttons to a screen. */
+  async connectButtons() {
+    if (!this.hid) throw new Error('This browser has no WebHID. Use Chrome or Edge on a secure (https) page.');
+    const chosen = await this.hid.requestDevice({ filters: FILTERS });
+    if (!chosen.length) throw new Error('No device chosen. If the panel is missing from the list, the browser does not allow its button interface.');
+    for (const d of chosen) await this._offerButtons(d);
+  }
+
+  /** Close every panel (LEDs off, screen cleared). */
+  async closeAll() {
+    for (const p of [...this.panels]) await p.close();
+    this.panels = [];
+  }
+
+  // ---------------------------------------------------------------- internals
+  _idFor(device) {
+    this.count++;
+    const serial = device.serialNumber || '';
+    // a serial number only helps if it is unique among the open panels
+    if (serial && !this.panels.some((p) => p.id === serial)) return serial;
+    return `panel ${this.count}`;
+  }
+
+  async _add(device) {
+    const open = this.panels.find((p) => p.usbDevice === device);
+    if (open) return open;
+    const panel = new FlightPanel(device, { ...this.panelOptions, id: this._idFor(device) });
+    for (const t of ['log', 'error']) panel.addEventListener(t, (e) => this._emit(t, e.detail));
+    await panel.open();
+    this.panels.push(panel);
+    this._emit('connect', { panel });
+    // buttons that were waiting for a screen (e.g. HID connected first)
+    for (const h of [...this.waitingButtons]) this._offerButtons(h);
+    return panel;
+  }
+
+  async _offerButtons(hidDevice) {
+    if (this.panels.some((p) => p.hidDevice === hidDevice)) return;
+    if (!hidDevice.opened) await hidDevice.open();
+    if (!this.waitingButtons.includes(hidDevice)) this.waitingButtons.push(hidDevice);
+    this._updatePairing();
+  }
+
+  async _link(panel, hidDevice) {
+    this.waitingButtons = this.waitingButtons.filter((h) => h !== hidDevice);
+    hidDevice.removeEventListener('inputreport', hidDevice._pairListener);
+    await panel.attachButtons(hidDevice);
+    if (panel.userData.pairButton) { panel.setLed(SOFT.indexOf(panel.userData.pairButton) + 1, false); delete panel.userData.pairButton; panel.frame.lastHash = null; }
+    this._emit('buttons', { panel });
+    this._updatePairing();
+  }
+
+  // Decide how waiting buttons find their screen: directly if there is only one choice, otherwise by prompt.
+  _updatePairing() {
+    const screens = this.panels.filter((p) => p.displayConnected && !p.hidDevice);
+    const waiting = this.waitingButtons;
+    if (!waiting.length || !screens.length) return;
+    if (screens.length === 1 && waiting.length === 1) { this._link(screens[0], waiting[0]); return; }
+    // Several possible matches: give each unlinked screen its own button to press.
+    screens.forEach((panel, i) => {
+      const button = SOFT[i % SOFT.length];
+      if (panel.userData.pairButton === button) return;
+      panel.userData.pairButton = button;
+      this._emit('pairing', { panel, button });
+      if (this.drawPrompts) drawPairPrompt(panel, button);
+    });
+    for (const hidDevice of waiting) {
+      if (hidDevice._pairListener) continue;
+      hidDevice._pairListener = (e) => {
+        const mask = reportMask(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength));
+        const panel = this.panels.find((p) => !p.hidDevice && p.userData.pairButton && (mask & BITS[p.userData.pairButton]));
+        if (panel) { hidDevice._pairListener && hidDevice.removeEventListener('inputreport', hidDevice._pairListener); delete hidDevice._pairListener; this._link(panel, hidDevice); }
+      };
+      hidDevice.addEventListener('inputreport', hidDevice._pairListener);
+    }
+  }
+
+  _usbGone(device) {
+    const panel = this.panels.find((p) => p.usbDevice === device);
+    if (!panel) return;
+    panel._dropDisplay('Panel unplugged');
+    if (panel.hidDevice) { this.waitingButtons = this.waitingButtons.filter((h) => h !== panel.hidDevice); panel._dropButtons(); }
+    this.panels = this.panels.filter((p) => p !== panel);
+    this._emit('disconnect', { panel });
+  }
+
+  _hidGone(hidDevice) {
+    this.waitingButtons = this.waitingButtons.filter((h) => h !== hidDevice);
+    this.panels.find((p) => p.hidDevice === hidDevice)?._dropButtons();
+  }
+}
+
+// "Press S2 on this panel" screen, drawn with OffscreenCanvas when the browser has it (not in Node tests).
+function drawPairPrompt(panel, button) {
+  if (typeof OffscreenCanvas === 'undefined') return;
+  const canvas = new OffscreenCanvas(W, H);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '600 18px system-ui, sans-serif'; g.fillText('Link this panel\u2019s buttons:', W / 2, 70);
+  g.font = '700 44px system-ui, sans-serif'; g.fillStyle = '#ffd166'; g.fillText(`press ${button}`, W / 2, 125);
+  g.font = '500 14px system-ui, sans-serif'; g.fillStyle = '#9fd2ff'; g.fillText(`Panel id: ${panel.id}`, W / 2, 185);
+  // point at the button: S1-S6 run down the left edge
+  const y = 20 + SOFT.indexOf(button) * 40;
+  g.fillStyle = '#ffd166'; g.beginPath(); g.moveTo(4, y); g.lineTo(20, y - 9); g.lineTo(20, y + 9); g.closePath(); g.fill();
+  panel.drawCanvas(canvas);
+  panel.setLed(SOFT.indexOf(button) + 1, true);
+}

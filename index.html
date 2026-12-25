@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Flight Panel demo</title>
+<link rel="stylesheet" href="demo/style.css">
+<!-- three.js from a CDN, pinned to one version so the demo never changes under you -->
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<header>
+  <h1>Web Flight Panel <small>demo</small></h1>
+  <p>Fly a toy airplane. The screens below are ordinary canvases; a connected flight instrument panel
+     (USB 06A3:A2AE, works with the Logitech G Flight Instrument Panel) shows the same picture on its own screen.
+     The panel is simply a 320&nbsp;×&nbsp;240 colour display with buttons and knobs, so you can draw anything on it:
+     the last screen is a clock.</p>
+</header>
+
+<main>
+  <canvas id="view" aria-label="3D view of the airplane"></canvas>
+  <p id="readout" class="readout"></p>
+  <section id="dashboard" class="dashboard" aria-label="Flight instruments"></section>
+
+  <section class="panelBox">
+    <h2>Instrument panel</h2>
+    <div id="panelControls" hidden>
+      <button id="connect">Connect a panel</button>
+      <button id="connectButtons">Connect knobs &amp; buttons</button>
+      <span class="hint">Click once per panel. Two panels? Connect both, then press the button each screen asks for.</span>
+      <div id="panelList"></div>
+    </div>
+    <p id="noUsb" hidden>This browser can't talk to USB devices, so the dashboard runs on its own. To use a panel,
+      open this page in <b>Chrome</b> or <b>Edge</b> on a computer (over https).</p>
+    <h3>Knob and button log</h3>
+    <ul id="log" class="log"></ul>
+  </section>
+
+  <section class="help">
+    <h2>Keys</h2>
+    <p><b>W / S</b> throttle up / down · <b>↓</b> pull back (nose up) · <b>↑</b> push (nose down) · <b>← / →</b> bank ·
+       <b>R</b> back to the runway. Take off: full throttle (hold W), wait for 55 knots, then hold ↓.</p>
+    <p><b>On the panel:</b> S1–S6 pick a gauge · right knob or the arrow buttons step through all screens (the clock is after the gauges) ·
+       left knob sets the heading bug (Heading) or the altimeter setting (Altimeter).</p>
+  </section>
+</main>
+<script type="module" src="demo/main.js"></script>
+</body>
+</html>

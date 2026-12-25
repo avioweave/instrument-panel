@@ -1,0 +1,201 @@
+// Run with:  node --test test/
+// Everything here runs against the mock panel (src/mock.js); no hardware or browser needed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  FlightPanels, createMockPanels, createMockPanel, initCmd, imageCmd, ledCmd, clearCmd, toHex, rgbaToPanel, decodeEdges, reportMask,
+  IMAGE_BYTES, WIDTH, HEIGHT,
+} from '../src/index.js';
+
+// ---- byte-exact headers, compared with USB captures published by EasyNetDev (Saitek-FIP README / fip.h)
+test('command headers match the captured bytes', () => {
+  assert.equal(toHex(initCmd()), '00000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000');
+  assert.equal(toHex(imageCmd()), '0000000000000001000384000000000000000000000000060000000000000000000000000000000000000000');
+  assert.equal(toHex(ledCmd(7, true)), '0000000000000001000000000000000000000000000000180000000000000007000000010000000000000000');
+  assert.equal(toHex(ledCmd(3, false)), '0000000000000001000000000000000000000000000000180000000000000003000000000000000000000000');
+  assert.equal(toHex(clearCmd()), '0000000000000001000000000000000000000000000000130000000000000000000000000000000000000000');
+});
+
+test('canvas RGBA becomes BGR with rows bottom-up', () => {
+  const rgba = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+  rgba.set([255, 10, 20, 255], 0);                            // top-left pixel, reddish
+  rgba.set([1, 2, 3, 255], ((HEIGHT - 1) * WIDTH) * 4);       // bottom-left pixel
+  const out = rgbaToPanel(rgba);
+  assert.equal(out.length, IMAGE_BYTES);
+  const topLeft = (HEIGHT - 1) * WIDTH * 3;                   // top row is stored last
+  assert.deepEqual([...out.slice(topLeft, topLeft + 3)], [20, 10, 255]);
+  assert.deepEqual([...out.slice(0, 3)], [3, 2, 1]);
+  const noFlipRgb = rgbaToPanel(rgba, undefined, { flip: false, rgb: true });
+  assert.deepEqual([...noFlipRgb.slice(0, 3)], [255, 10, 20]);
+});
+
+test('button bits: rising edges only, knobs can be reversed', () => {
+  assert.equal(reportMask(new Uint8Array([0x01, 0x08])), 0x0108);
+  assert.deepEqual(decodeEdges(0, 0x0100), ['S1']);
+  assert.deepEqual(decodeEdges(0x0100, 0x0100), []);                 // held: no repeat
+  assert.deepEqual(decodeEdges(0, 0x0008), ['RIGHT_CW']);
+  assert.deepEqual(decodeEdges(0, 0x0008, true), ['RIGHT_CCW']);
+  assert.deepEqual(decodeEdges(0, 0x4000 | 0x2000).sort(), ['LEFT_CCW', 'S6']);
+});
+
+function img(color) {
+  const d = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+  for (let i = 0; i < d.length; i += 4) d.set([...color, 255], i);
+  return { width: WIDTH, height: HEIGHT, data: d };
+}
+const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+
+test('connect, send pictures (newest wins, duplicates skipped), LEDs, close', async () => {
+  const mock = createMockPanel();
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid, minFrameMs: 0 });
+  const seen = [];
+  panels.addEventListener('connect', (e) => seen.push(e.detail.panel.id));
+  const panel = await panels.connect();
+  assert.ok(panel.displayConnected);
+  assert.deepEqual(seen, ['MOCK1']);                               // id = USB serial number
+  assert.equal(mock.commands[0].request, 0x0a);                     // init first
+  assert.equal(mock.state.cleared, 1);
+
+  panel.drawCanvas(img([255, 0, 0]));
+  panel.drawCanvas(img([0, 255, 0]));                               // replaces the red one if it is still waiting
+  panel.drawCanvas(img([0, 0, 255]));
+  await settle(50);
+  assert.deepEqual(mock.pixel(5, 5), [0, 0, 255]);                  // the newest picture always arrives
+  assert.ok(mock.frames.length <= 2, `frames ${mock.frames.length}`);
+  const n = mock.frames.length;
+  assert.equal(panel.drawCanvas(img([0, 0, 255])), false);          // identical: skipped
+  await settle();
+  assert.equal(mock.frames.length, n);
+
+  await panel.setLed(1, true); await panel.setLed(1, true);         // second call is a no-op
+  assert.equal(mock.commands.filter((c) => c.request === 0x18).length, 1);
+  await panel.setLeds({ 7: true, 8: false });
+  assert.deepEqual(mock.leds, { 1: true, 7: true, 8: false });
+
+  await panels.closeAll();
+  assert.ok(!panel.displayConnected);
+  assert.equal(mock.leds[1], false);                                // LEDs off on the way out
+});
+
+test('pictures are spaced by minFrameMs', async () => {
+  const mock = createMockPanel();
+  const panel = await new FlightPanels({ usb: mock.usb, hid: mock.hid, minFrameMs: 120 }).connect();
+  const t0 = Date.now();
+  panel.drawCanvas(img([1, 1, 1])); await settle(10);
+  panel.drawCanvas(img([2, 2, 2]));
+  while (mock.frames.length < 2 && Date.now() - t0 < 2000) await settle(10);
+  assert.equal(mock.frames.length, 2);
+  assert.ok(Date.now() - t0 >= 110, `second picture after ${Date.now() - t0} ms`);
+});
+
+test('buttons and knobs arrive as events (one panel links automatically)', async () => {
+  const mock = createMockPanel();
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const panel = await panels.connect();
+  const ev = [];
+  panel.addEventListener('button', (e) => ev.push(`${e.detail.control}:${e.detail.pressed ? 'down' : 'up'}`));
+  panel.addEventListener('knob', (e) => ev.push(`${e.detail.knob}${e.detail.delta > 0 ? '+' : '-'}`));
+  await panels.connectButtons(); await settle();
+  assert.ok(panel.buttonsConnected);
+  mock.click('S3');
+  mock.turn('right', 2); mock.turn('left', -1);
+  mock.click('UP');
+  assert.deepEqual(ev, ['S3:down', 'S3:up', 'right+', 'right+', 'left-', 'UP:down', 'UP:up']);
+  panel.reverseKnobs = true; ev.length = 0;
+  mock.turn('right', 1);
+  assert.deepEqual(ev, ['right-']);
+});
+
+test('reconnect() reopens panels the site was already allowed to use, without a chooser', async () => {
+  const mock = createMockPanel();
+  const first = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  assert.equal((await first.reconnect()).length, 0);                // nothing allowed yet
+  await first.connect(); await first.connectButtons(); await settle(); await first.closeAll();
+  const again = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const list = await again.reconnect(); await settle();
+  assert.equal(list.length, 1);
+  assert.ok(list[0].displayConnected && list[0].buttonsConnected);
+});
+
+test('helpful errors: no WebUSB, failed open, blocked HID, unplug', async () => {
+  await assert.rejects(new FlightPanels({ usb: null, hid: null }).connect(), /no WebUSB/);
+  const bad = createMockPanel({ failOpen: true });
+  await assert.rejects(new FlightPanels({ usb: bad.usb, hid: bad.hid }).connect(), /Could not open the panel/);
+  const blocked = createMockPanel({ blockHid: true });
+  await assert.rejects(new FlightPanels({ usb: blocked.usb, hid: blocked.hid }).connectButtons(), /No device chosen/);
+  const mock = createMockPanel();
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const gone = [];
+  panels.addEventListener('disconnect', (e) => gone.push(e.detail.panel.id));
+  const panel = await panels.connect(); await panels.connectButtons(); await settle();
+  mock.unplug(); await settle();
+  assert.ok(!panel.displayConnected && !panel.buttonsConnected);
+  assert.deepEqual(gone, ['MOCK1']);
+  assert.equal(panels.panels.length, 0);
+  assert.equal(panel.drawCanvas(img([0, 0, 0])), false);            // drawing while unplugged is a harmless no-op
+});
+
+test('a panel that never replies times out instead of hanging', async () => {
+  const mock = createMockPanel({ silent: true });
+  const t0 = Date.now();
+  const panel = await new FlightPanels({ usb: mock.usb, hid: mock.hid }).connect();   // init/clear time out, connect still finishes
+  assert.ok(panel.displayConnected);
+  assert.ok(Date.now() - t0 < 5000);
+  await assert.rejects(panel.command(ledCmd(1, true), null, 'led'), /no reply/);
+});
+
+// ---------------------------------------------------------------- two panels at once
+test('two panels: separate ids, pictures, LEDs; buttons linked by "press S1 / S2"', async () => {
+  const bus = createMockPanels(2, { serials: ['A100', ''] });       // the second panel has no serial number
+  const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid, minFrameMs: 0 });
+  const a = await panels.connect();
+  const b = await panels.connect();
+  assert.equal(a.id, 'A100');
+  assert.equal(b.id, 'panel 2');                                    // no serial: connection order
+  assert.equal(panels.panels.length, 2);
+
+  // pictures and LEDs go only to their own panel
+  a.drawCanvas(img([255, 0, 0])); b.drawCanvas(img([0, 0, 255]));
+  await a.setLed(2, true); await b.setLed(5, true);
+  await settle(50);
+  assert.deepEqual(bus.panels[0].pixel(10, 10), [255, 0, 0]);
+  assert.deepEqual(bus.panels[1].pixel(10, 10), [0, 0, 255]);
+  assert.deepEqual(bus.panels[0].leds, { 2: true });
+  assert.deepEqual(bus.panels[1].leds, { 5: true });
+
+  // both button devices arrive; neither screen knows which is its own, so each screen asks for a different button
+  const prompts = [];
+  panels.addEventListener('pairing', (e) => prompts.push(`${e.detail.panel.id}:${e.detail.button}`));
+  await panels.connectButtons(); await panels.connectButtons(); await settle();
+  assert.deepEqual(prompts, ['A100:S1', 'panel 2:S2']);
+  assert.ok(!a.buttonsConnected && !b.buttonsConnected);
+  // the user presses S2 on the second physical panel, then S1 on the first
+  bus.panels[1].click('S2'); await settle();
+  bus.panels[0].click('S1'); await settle();
+  assert.ok(a.buttonsConnected && b.buttonsConnected);
+  assert.equal(a.hidDevice, bus.panels[0].hidDevice);
+  assert.equal(b.hidDevice, bus.panels[1].hidDevice);
+
+  // knobs now report to the right panel only
+  const ev = [];
+  a.addEventListener('knob', (e) => ev.push(`${e.detail.panel.id} ${e.detail.knob}${e.detail.delta}`));
+  b.addEventListener('knob', (e) => ev.push(`${e.detail.panel.id} ${e.detail.knob}${e.detail.delta}`));
+  bus.panels[1].turn('right', 1); bus.panels[0].turn('left', -1);
+  assert.deepEqual(ev, ['panel 2 right1', 'A100 left-1']);
+
+  // unplugging one leaves the other working
+  bus.panels[0].unplug(); await settle();
+  assert.deepEqual(panels.panels.map((p) => p.id), ['panel 2']);
+  b.drawCanvas(img([0, 255, 0])); await settle(30);
+  assert.deepEqual(bus.panels[1].pixel(0, 0), [0, 255, 0]);
+});
+
+test('two panels reconnect after a reload, each with its own id', async () => {
+  const bus = createMockPanels(2);
+  const before = new FlightPanels({ usb: bus.usb, hid: bus.hid });
+  await before.connect(); await before.connect(); await before.closeAll();
+  const after = new FlightPanels({ usb: bus.usb, hid: bus.hid });
+  assert.equal((await after.permittedDevices()).length, 2);
+  const list = await after.reconnect();
+  assert.deepEqual(list.map((p) => p.id), ['MOCK1', 'MOCK2']);
+});
