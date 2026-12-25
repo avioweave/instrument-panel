@@ -67,8 +67,8 @@ export function createInputTest(panel = null) {
       drawButton(ctx, 262, 40, 52, 26, '▼ DN', this.held.has('DOWN'), led(8));
       // the two knobs, bottom left and bottom right of the centre area
       const now = Date.now();
-      drawKnob(ctx, 105, 175, 'LEFT', this.knobs.left, this.lastTurn.left, now - this.flash.left < 250);
-      drawKnob(ctx, 225, 175, 'RIGHT', this.knobs.right, this.lastTurn.right, now - this.flash.right < 250);
+      drawKnob(ctx, 105, 166, 'LEFT', this.knobs.left, this.lastTurn.left, now - this.flash.left < 250);
+      drawKnob(ctx, 225, 166, 'RIGHT', this.knobs.right, this.lastTurn.right, now - this.flash.right < 250);
 
       // title, last event, raw report and LED state in the middle
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -121,5 +121,5 @@ function drawKnob(ctx, cx, cy, name, count, lastDir, glowing) {
   ctx.fillStyle = '#e6edf3'; ctx.font = '700 15px system-ui, sans-serif';
   ctx.fillText(`${count > 0 ? '+' : ''}${count}`, cx, cy + 2);
   ctx.fillStyle = '#8b98a5'; ctx.font = '600 11px system-ui, sans-serif';
-  ctx.fillText(`${name} ${lastDir > 0 ? '↻' : lastDir < 0 ? '↺' : ''}`, cx, cy + r + 12);
+  ctx.fillText(`${name} ${lastDir > 0 ? '↻' : lastDir < 0 ? '↺' : ''}`, cx, cy + r + 10);
 }
