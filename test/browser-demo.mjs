@@ -77,11 +77,15 @@ const ui2 = await page2.evaluate(async () => {
   out.linked = panels.panels.map((p) => p.buttonsConnected);
   mock.panels[0].turn('right', 2); mock.panels[0].press('S4');
   await wait(400);
-  out.testA = { knobs: panels.panels[0].userData.test.knobs, last: panels.panels[0].userData.test.last };
+  // copy the counts now: the input test keeps counting, and the knob turn further down would change them
+  out.testA = { knobs: { ...panels.panels[0].userData.test.knobs }, last: panels.panels[0].userData.test.last };
   out.screenAfterPress = panels.panels[0].userData.gauge;            // still the input test (-1)
   mock.panels[0].release('S4');
+  // mirror on the page == what the panel got. The mirror redraws at once; the panel gets at most one picture
+  // every minFrameMs, so wait until the newest picture has been sent before comparing.
+  const frame = panels.panels[0].frame;
+  while (frame.pending || frame.sending) await wait(10);
   out.frameA = mock.panels[0].frames.length;
-  // mirror on the page == what the panel got
   const c = panels.panels[0].userData.mirror.getContext('2d').getImageData(0, 0, 320, 240).data;
   let diff = 0;
   for (const [x, y] of [[30, 125], [160, 44], [288, 20]]) { const p = mock.panels[0].pixel(x, y), i = (y * 320 + x) * 4; diff += Math.abs(p[0] - c[i]) + Math.abs(p[1] - c[i + 1]) + Math.abs(p[2] - c[i + 2]); }
