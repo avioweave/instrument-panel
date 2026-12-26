@@ -270,3 +270,67 @@ test('input test layout: UP/DOWN stacked between the knobs, labels clear of the 
   for (const y of [leftLabelY, rightLabelY, L.down.y + L.down.h]) assert.ok(y + 6 + 8 <= hintY - 5, `label at ${y} too close to hint`);
   assert.ok(L.rightKnob.x + L.rightKnob.r <= 320, 'right knob fits on screen');
 });
+
+// ---------------------------------------------------------------- one Connect button for the whole panel
+test('connectPanel: one click opens both choosers and links the buttons', async () => {
+  const mock = createMockPanel();
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const { panel, buttons } = await panels.connectPanel(); await settle();
+  assert.equal(buttons, 'linked');
+  assert.ok(panel.displayConnected && panel.buttonsConnected && !panels.buttonsMissing);
+  const ev = [];
+  panel.addEventListener('knob', (e) => ev.push(e.detail.knob + e.detail.delta));
+  mock.turn('left', 1);
+  assert.deepEqual(ev, ['left1']);
+});
+
+test('connectPanel: Chrome refuses the second chooser -> needs-click, then Step 2 links the buttons', async () => {
+  const mock = createMockPanel({ oneChooserPerClick: true });
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  mock.userClick();                                              // the "Connect panel" click
+  const { panel, buttons } = await panels.connectPanel();
+  assert.equal(buttons, 'needs-click');
+  assert.ok(panel.displayConnected && !panel.buttonsConnected);
+  assert.ok(panels.buttonsMissing, 'page should show the Step 2 button');
+  await assert.rejects(panels.connectButtons(), { name: 'SecurityError' });   // without a new click: refused
+  mock.userClick();                                              // the "Step 2 of 2" click
+  await panels.connectButtons(); await settle();
+  assert.ok(panel.buttonsConnected && !panels.buttonsMissing);
+  // later visit: both halves come back from getDevices() with no click at all
+  await panels.closeAll();
+  const again = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const list = await again.reconnect(); await settle();
+  assert.equal(list.length, 1);
+  assert.ok(list[0].displayConnected && list[0].buttonsConnected && !again.buttonsMissing);
+});
+
+test('connectPanel: an expired click is detected up front; buttons allowed earlier link without a chooser', async () => {
+  const mock = createMockPanel();
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { userActivation: { isActive: false } }, configurable: true });
+  try {
+    const r = await panels.connectPanel();
+    assert.equal(r.buttons, 'needs-click');
+  } finally { if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator; }
+  await panels.connectButtons(); await settle(); await panels.closeAll();
+  // the screen permission alone is asked again (e.g. the site was reset), the buttons were already allowed
+  const again = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const r2 = await again.connectPanel(); await settle();
+  assert.equal(r2.buttons, 'linked');
+  // the buttons chooser closed without a pick, and no HID at all
+  const blocked = createMockPanel({ blockHid: true });
+  assert.equal((await new FlightPanels({ usb: blocked.usb, hid: blocked.hid }).connectPanel()).buttons, 'skipped');
+  const noHid = createMockPanel();
+  assert.equal((await new FlightPanels({ usb: noHid.usb, hid: null }).connectPanel()).buttons, 'unsupported');
+});
+
+test('connectPanel with two panels: each click adds one whole panel', async () => {
+  const bus = createMockPanels(2, { serials: ['L', 'R'] });
+  const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
+  const a = await panels.connectPanel(); await settle();
+  const b = await panels.connectPanel(); await settle();
+  assert.deepEqual([a.buttons, b.buttons], ['linked', 'linked']);
+  assert.equal(a.panel.hidDevice, bus.panels[0].hidDevice);
+  assert.equal(b.panel.hidDevice, bus.panels[1].hidDevice);
+});

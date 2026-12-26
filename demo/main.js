@@ -55,18 +55,32 @@ function readControls() {
 
 // ---------------------------------------------------------------- the panel(s)
 // Add ?mock=1 to the address to try everything with two pretend panels (no hardware needed).
-const mock = new URLSearchParams(location.search).has('mock') ? createMockPanels(2, { serials: ['MOCK-A', ''] }) : null;
+// ?mock=strict behaves like Chrome when a click is used up by the first chooser (shows the Step 2 button).
+const mockMode = new URLSearchParams(location.search).get('mock');
+const mock = mockMode !== null ? createMockPanels(2, { serials: ['MOCK-A', ''], oneChooserPerClick: mockMode === 'strict' }) : null;
 const panels = new FlightPanels(mock ? { usb: mock.usb, hid: mock.hid } : {});
 const support = mock ? { usb: true, hid: true, secure: true } : FlightPanels.support();
 
-// The Connect buttons only appear where the browser can actually talk to USB devices.
+// The Connect button only appears where the browser can actually talk to USB devices.
+// One click asks for the whole panel: first the screen and LEDs, then the buttons and knobs. If the browser won't
+// show the second window without another click, the big "Step 2 of 2" button appears for that click.
+let connecting = false;
+function updateStep2() { $('step2').hidden = connecting || !panels.buttonsMissing; }
 if (support.usb && support.secure) {
   $('panelControls').hidden = false;
-  $('connect').onclick = () => panels.connect().catch(showError);
-  $('connectButtons').hidden = !support.hid;
-  $('connectButtons').onclick = () => panels.connectButtons().catch(showError);
-  // Panels allowed on an earlier visit come back by themselves, no chooser needed.
-  panels.reconnect().catch(showError);
+  $('connect').onclick = async () => {
+    mock?.userClick();                                  // pretend panels: a click is a fresh "user activation"
+    connecting = true;
+    try {
+      const { buttons } = await panels.connectPanel();
+      if (buttons === 'needs-click' || buttons === 'skipped') log('one more click: allow the knobs & buttons (step 2)');
+    } catch (e) { showError(e); }
+    connecting = false;
+    updateStep2();
+  };
+  $('connectButtons').onclick = () => { mock?.userClick(); panels.connectButtons().catch(showError).finally(updateStep2); };
+  // Panels allowed on an earlier visit (screen and buttons) come back by themselves, no clicks needed.
+  panels.reconnect().catch(showError).finally(updateStep2);
 } else {
   $('noUsb').hidden = false;
 }
@@ -112,12 +126,12 @@ panels.addEventListener('connect', (e) => {
   panel.addEventListener('knob', (ev) => onKnob(panel, ev.detail));
   panel.addEventListener('error', (ev) => log(`panel “${panel.id}”: ${ev.detail.message}`));
 });
-panels.addEventListener('buttons', (e) => { updateRow(e.detail.panel); log(`panel “${e.detail.panel.id}”: buttons and knobs linked`); });
+panels.addEventListener('buttons', (e) => { updateRow(e.detail.panel); updateStep2(); log(`panel “${e.detail.panel.id}”: buttons and knobs linked`); });
 panels.addEventListener('pairing', (e) => { log(`press ${e.detail.button} on the panel whose screen says so (panel “${e.detail.panel.id}”)`); });
-panels.addEventListener('disconnect', (e) => { e.detail.panel.userData.row?.remove(); log(`panel “${e.detail.panel.id}” disconnected`); });
+panels.addEventListener('disconnect', (e) => { e.detail.panel.userData.row?.remove(); updateStep2(); log(`panel “${e.detail.panel.id}” disconnected`); });
 
 function updateRow(panel) {
-  panel.userData.row.querySelector('.status').textContent = panel.buttonsConnected ? 'knobs + buttons linked' : 'screen only (click “Connect knobs & buttons”)';
+  panel.userData.row.querySelector('.status').textContent = panel.buttonsConnected ? 'knobs + buttons linked' : 'screen only (click “Step 2 of 2: allow knobs & buttons”)';
   if (panel.userData.gauge === INPUT_TEST) drawInputTest(panel);
 }
 

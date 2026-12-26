@@ -1,8 +1,16 @@
 // panels.js - finds flight instrument panels and keeps track of all of them (one, two, or more).
 //
 //   const panels = new FlightPanels();
-//   button.onclick = async () => { const panel = await panels.connect(); await panels.connectButtons(); };
+//   button.onclick = async () => {
+//     const { panel, buttons } = await panels.connectPanel();   // screen chooser, then the buttons chooser
+//     if (buttons === 'needs-click') step2Button.hidden = false; // Chrome wants one more click for the buttons
+//   };
+//   step2Button.onclick = () => panels.connectButtons();
 //   await panels.reconnect();        // after a reload: reopens every panel this site may already use, no chooser
+//
+// Why two choosers: the browser shows the screen + LEDs (WebUSB) and the buttons + knobs (WebHID) as two separate
+// permission requests. Each request needs a fresh click ("user activation"); the first chooser often uses it up, so
+// the second may be refused. connectPanel() tries both in a row and tells you when it needs that one extra click.
 //
 // Every physical panel becomes one FlightPanel (panel.js) with its own id, picture, LEDs and events.
 //
@@ -60,6 +68,44 @@ export class FlightPanels extends EventTarget {
     if (!this.usb) throw new Error('This browser has no WebUSB. Use Chrome or Edge on a secure (https) page.');
     const device = await this.usb.requestDevice({ filters: FILTERS });
     return this._add(device);
+  }
+
+  /**
+   * One click, whole panel: the USB chooser (screen + LEDs), then the HID chooser (buttons + knobs).
+   * Call it from a click. Resolves to { panel, buttons } where buttons is
+   *   'linked'       buttons and knobs work
+   *   'pairing'      several panels: press the S button each screen asks for
+   *   'needs-click'  the browser refused the second chooser without a new click: show a "Step 2" button that
+   *                  calls connectButtons()
+   *   'skipped'      the buttons chooser was closed without picking anything (same remedy as needs-click)
+   *   'unsupported'  this browser has no WebHID (screen only)
+   * Closing the first (screen) chooser rejects with a NotFoundError, as connect() does.
+   */
+  async connectPanel() {
+    const panel = await this.connect();
+    if (!this.hid) return { panel, buttons: 'unsupported' };
+    // buttons allowed on an earlier visit link without a chooser
+    for (const d of ((await this.hid.getDevices?.()) || []).filter(isPanel)) await this._offerButtons(d);
+    if (panel.hidDevice) return { panel, buttons: 'linked' };
+    if (!this.buttonsMissing) return { panel, buttons: 'pairing' };
+    // Chrome only shows a chooser while the click is still "fresh"; asking anyway would just log an error.
+    const activation = globalThis.navigator?.userActivation;
+    if (activation && !activation.isActive) return { panel, buttons: 'needs-click' };
+    try {
+      await this.connectButtons();
+    } catch (e) {
+      if (e.name === 'SecurityError' || e.name === 'NotAllowedError' || /gesture|activation/i.test(e.message)) return { panel, buttons: 'needs-click' };
+      if (e.name === 'NotFoundError' || /No device chosen/.test(e.message)) return { panel, buttons: 'skipped' };
+      throw e;
+    }
+    return { panel, buttons: panel.hidDevice ? 'linked' : 'pairing' };
+  }
+
+  /** true when some open screen still needs its buttons allowed (show the "Step 2" button then). */
+  get buttonsMissing() {
+    if (!this.hid) return false;
+    const unlinked = this.panels.filter((p) => p.displayConnected && !p.hidDevice).length;
+    return unlinked > this.waitingButtons.length;
   }
 
   /** USB devices this site is already allowed to use (no chooser needed). */

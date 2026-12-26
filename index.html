@@ -27,9 +27,12 @@
   <section class="panelBox">
     <h2>Instrument panel</h2>
     <div id="panelControls" hidden>
-      <button id="connect">Connect a panel</button>
-      <button id="connectButtons">Connect knobs &amp; buttons</button>
-      <span class="hint">Click once per panel. Two panels? Connect both, then press the button each screen asks for.</span>
+      <button id="connect">Connect panel</button>
+      <span class="hint">Pick the panel in each window the browser shows. Two panels? Click once per panel.</span>
+      <div id="step2" class="step2" hidden>
+        <button id="connectButtons">Step 2 of 2: allow knobs &amp; buttons</button>
+        <p>Chrome asks separately for the screen and for the buttons, so it needs one more click.</p>
+      </div>
       <div id="panelList"></div>
     </div>
     <p id="noUsb" hidden>This browser can't talk to USB devices, so the dashboard runs on its own. To use a panel,

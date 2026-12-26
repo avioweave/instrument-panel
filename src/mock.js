@@ -109,22 +109,33 @@ function makeMock(opts, serial) {
 
 /**
  * n pretend panels behind one pretend navigator.usb / navigator.hid.
- * opts: { serials: ['A1', ''], silent, failOpen, failClaim, blockHid }
+ * opts: { serials: ['A1', ''], silent, failOpen, failClaim, blockHid, oneChooserPerClick }
  * An empty serial imitates a panel that reports no serial number.
+ * oneChooserPerClick imitates Chrome refusing a second chooser after the first one used up the click: each
+ * chooser needs bus.userClick() first (the demo calls it from its button handlers in ?mock=strict mode).
  */
 export function createMockPanels(n = 1, opts = {}) {
   const mocks = Array.from({ length: n }, (_, i) => makeMock(opts, opts.serials ? opts.serials[i] : `MOCK${i + 1}`));
   const usb = new EventTarget(), hid = new EventTarget();
   const grantedUsb = new Set(), grantedHid = new Set();
   const ok = (filters) => filters?.some((f) => f.vendorId === VENDOR_ID && f.productId === PRODUCT_ID);
+  let fresh = true;                                  // is there an unused click? (oneChooserPerClick only)
+  const useClick = () => {
+    if (!opts.oneChooserPerClick) return;
+    if (!fresh) throw new DOMException('Must be handling a user gesture to show a permission request.', 'SecurityError');
+    fresh = false;
+  };
   // The real chooser lets the user pick one device; here it hands out the first one not granted yet.
   usb.requestDevice = async ({ filters }) => {
-    const m = ok(filters) && mocks.find((x) => !grantedUsb.has(x));
+    useClick();
+    // (the real chooser also lists panels allowed before; here: one that is not open right now)
+    const m = ok(filters) && (mocks.find((x) => !grantedUsb.has(x)) || mocks.find((x) => !x.usbDevice.opened));
     if (!m) throw new DOMException('No device selected.', 'NotFoundError');
     grantedUsb.add(m); return m.usbDevice;
   };
   usb.getDevices = async () => mocks.filter((m) => grantedUsb.has(m)).map((m) => m.usbDevice);
   hid.requestDevice = async ({ filters }) => {
+    useClick();
     const m = !opts.blockHid && ok(filters) && mocks.find((x) => !grantedHid.has(x));
     if (!m) return [];
     grantedHid.add(m); return [m.hidDevice];
@@ -137,11 +148,11 @@ export function createMockPanels(n = 1, opts = {}) {
       hid.dispatchEvent(event('disconnect', { device: m.hidDevice }));
     };
   }
-  return { usb, hid, panels: mocks };
+  return { usb, hid, panels: mocks, userClick() { fresh = true; } };
 }
 
 /** Shortcut for one pretend panel: returns the panel's helpers plus .usb and .hid */
 export function createMockPanel(opts = {}) {
   const bus = createMockPanels(1, opts);
-  return Object.assign(bus.panels[0], { usb: bus.usb, hid: bus.hid });
+  return Object.assign(bus.panels[0], { usb: bus.usb, hid: bus.hid, userClick: bus.userClick });
 }

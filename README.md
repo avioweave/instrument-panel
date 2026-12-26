@@ -37,9 +37,10 @@ Open `index.html` through any web server (GitHub Pages works as is: static files
 python3 -m http.server 8000     # then open http://localhost:8000/
 ```
 
-Fly the toy airplane with the keyboard. The six gauges and a clock screen are drawn on canvases; click **Connect a panel** and the
+Fly the toy airplane with the keyboard. The six gauges and a clock screen are drawn on canvases; click **Connect panel** and the
 panel shows the same picture as the screen. Without a panel the dashboard works on its own, and the Connect button
-only appears in browsers that have WebUSB. Add `?mock=1` to the address to try the panel UI with two pretend panels.
+only appears in browsers that have WebUSB. Add `?mock=1` to the address to try the panel UI with two pretend panels (`?mock=strict` also pretends Chrome
+refused the second chooser, so the Step 2 button shows).
 
 A newly connected panel starts on the **input test** screen (also mirrored on the page): a picture of the panel's
 buttons and knobs that lights up the moment you press or turn one, with click counters, the last event
@@ -51,23 +52,38 @@ buttons and knobs that lights up the moment you press or turn one, with click co
 import { FlightPanels } from './src/index.js';
 
 const panels = new FlightPanels();
-connectButton.onclick = async () => {                 // browsers only show the USB chooser after a click
-  const panel = await panels.connect();               // the screen and LEDs (WebUSB)
-  await panels.connectButtons();                      // the buttons and knobs (WebHID)
+connectButton.onclick = async () => {                 // browsers only show a chooser after a click
+  const { panel, buttons } = await panels.connectPanel();   // screen + LEDs (WebUSB), then buttons + knobs (WebHID)
+  if (buttons === 'needs-click') step2Button.hidden = false;   // see "One button, two choosers" below
   panel.drawCanvas(myCanvas);                         // any 320x240 canvas; call it as often as you like
   panel.setLed(1, true);                              // LED next to S1
   panel.addEventListener('knob', (e) => console.log(e.detail.knob, e.detail.delta));   // 'right', +1
   panel.addEventListener('button', (e) => console.log(e.detail.control, e.detail.pressed));   // 'S3', true
 };
-panels.reconnect();                                   // next visit: reopens allowed panels, no chooser
+step2Button.onclick = () => panels.connectButtons();  // the buttons chooser on its own
+panels.reconnect();                                   // next visit: reopens allowed panels, no clicks at all
 ```
+
+### One button, two choosers
+
+The browser treats the panel as two devices: the screen and LEDs (WebUSB) and the buttons and knobs (WebHID), and
+asks about each in its own window. `connectPanel()` opens both windows one after the other from a single click.
+Chrome only opens a chooser while the click is fresh, and the first window can use it up; then `connectPanel()`
+returns `buttons: 'needs-click'` (or `'skipped'` if the second window was closed). Show one big button for that,
+for example **"Step 2 of 2: allow knobs & buttons"** with the sentence "Chrome asks separately for the screen and
+for the buttons, so it needs one more click." `panels.buttonsMissing` says whether it is still needed. On later
+visits `reconnect()` reopens both halves from `navigator.usb.getDevices()` / `navigator.hid.getDevices()` without
+a click.
 
 ## API in short
 
 - `new FlightPanels(options)`: finds panels. Options: `minFrameMs` (default 200), `flip`, `rgb`, `reverseKnobs`,
   `drawPrompts`.
-  - `connect()` → a `FlightPanel` (shows the chooser; call it from a click)
-  - `connectButtons()` links a panel's buttons and knobs (second chooser)
+  - `connectPanel()` → `{ panel, buttons }`: both choosers from one click (`buttons`: `linked`, `pairing`,
+    `needs-click`, `skipped`, `unsupported`)
+  - `connect()` → a `FlightPanel` (the screen chooser only; call it from a click)
+  - `connectButtons()` links a panel's buttons and knobs (the buttons chooser only); `buttonsMissing` is true
+    while some screen still has no buttons
   - `reconnect()` reopens every panel the site is already allowed to use; `permittedDevices()` lists them
   - `panels` lists the open panels; events `connect`, `disconnect`, `buttons`, `pairing`
 - `FlightPanel`: one physical panel.
@@ -80,7 +96,8 @@ panels.reconnect();                                   // next visit: reopens all
   - `userData`: free space for your app (the demo keeps each panel's gauge choice here)
 - `createInputTest(panel)`: the setup/debug screen above. `draw(ctx)` paints it on any 320x240 canvas, `onChange`
   fires on every press or turn so you can redraw at once, `wantsExit` is true while UP + DOWN are held.
-- `createMockPanels(n)`: pretend panels for tests (`press`, `release`, `click`, `turn`, `frames`, `leds`, `pixel`).
+- `createMockPanels(n, opts)`: pretend panels for tests (`press`, `release`, `click`, `turn`, `frames`, `leds`,
+  `pixel`); `{ oneChooserPerClick: true }` refuses a chooser until `userClick()`, like Chrome.
 
 ### More than one panel
 

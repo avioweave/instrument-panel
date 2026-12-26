@@ -14,6 +14,11 @@ button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid
 button:hover { background: #2a3847; }
 select { font: inherit; background: #1f2a36; color: inherit; border: 1px solid #3a4756; border-radius: 6px; padding: 3px; }
 .hint { color: #8b98a5; font-size: 13px; margin-left: 8px; }
+/* the one extra click Chrome may need for the buttons: big and hard to miss */
+.step2 { margin: 12px 0; padding: 12px; border: 2px solid #ffd166; border-radius: 8px; background: #2a2414; }
+.step2 button { font-size: 18px; font-weight: 700; padding: 10px 18px; background: #ffd166; color: #000; border-color: #ffd166; }
+.step2 button:hover { background: #ffe199; }
+.step2 p { margin: 8px 0 0; }
 .panelRow { margin-top: 10px; }
 .panelRow .status { color: #8b98a5; font-size: 13px; margin-left: 6px; }
 .log { font: 12px/1.5 ui-monospace, monospace; color: #b8c4d0; max-height: 180px; overflow: auto; padding-left: 18px; }

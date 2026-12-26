@@ -99,7 +99,7 @@ export function createInputTest(panel = null) {
       ctx.fillText('hold UP + DOWN together to leave this screen', x, L.exitHintY, maxW);
       if (this.panel && !this.panel.buttonsConnected) {
         ctx.fillStyle = '#ff8c6a'; ctx.font = '600 11px system-ui, sans-serif';
-        ctx.fillText('buttons not linked yet: click “Connect knobs & buttons”', x, 102, maxW);
+        ctx.fillText('buttons not linked yet: click “allow knobs & buttons” on the page', x, 102, maxW);
       }
       ctx.restore();
     },

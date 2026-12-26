@@ -61,19 +61,18 @@ const panelCheck = await page.evaluate(async () => {
 });
 console.log('panels', JSON.stringify(panelCheck));
 
-// the real page UI with two pretend panels (?mock=1): connect both, link buttons by "press S1/S2", input test first
+// the real page UI with two pretend panels (?mock=1): one "Connect panel" click per panel links screen AND buttons
 const page2 = await browser.newPage({ viewport: { width: 1200, height: 1400 } });
 page2.on('pageerror', (e) => errors.push(String(e)));
 await page2.goto(url + '?mock=1');
 await page2.waitForFunction(() => window.demo, null, { timeout: 60000 });
-await page2.click('#connect'); await page2.click('#connect');
-await page2.click('#connectButtons'); await page2.click('#connectButtons');
+await page2.click('#connect'); await page2.waitForTimeout(300); await page2.click('#connect');
 await page2.waitForTimeout(500);
+const step2Hidden = await page2.evaluate(() => document.getElementById('step2').hidden);
 const ui2 = await page2.evaluate(async () => {
   const { panels, mock } = window.demo;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = { ids: panels.panels.map((p) => p.id), screens: panels.panels.map((p) => p.userData.gauge) };
-  mock.panels[1].click('S2'); await wait(50); mock.panels[0].click('S1'); await wait(50);   // link buttons
   out.linked = panels.panels.map((p) => p.buttonsConnected);
   mock.panels[0].turn('right', 2); mock.panels[0].press('S4');
   await wait(400);
@@ -97,11 +96,30 @@ const ui2 = await page2.evaluate(async () => {
   out.leds = { a: { ...mock.panels[0].leds }, b: { ...mock.panels[1].leds } };
   return out;
 });
-console.log('ui2', JSON.stringify(ui2));
+console.log('ui2', JSON.stringify({ ...ui2, step2Hidden }));
 await page2.screenshot({ path: `${out}/demo-mock.png`, fullPage: true });
+
+// ?mock=strict: like Chrome when the first chooser uses up the click. "Connect panel" gets the screen, then the
+// big "Step 2 of 2" button appears; one click on it links the buttons and it goes away.
+const page3 = await browser.newPage({ viewport: { width: 1200, height: 1400 } });
+page3.on('pageerror', (e) => errors.push(String(e)));
+await page3.goto(url + '?mock=strict');
+await page3.waitForFunction(() => window.demo, null, { timeout: 60000 });
+const before = await page3.evaluate(() => document.getElementById('step2').hidden);
+await page3.click('#connect'); await page3.waitForTimeout(400);
+const mid = await page3.evaluate(() => ({ step2: !document.getElementById('step2').hidden, text: document.getElementById('step2').innerText,
+  screens: window.demo.panels.panels.length, linked: window.demo.panels.panels.map((p) => p.buttonsConnected) }));
+await page3.screenshot({ path: `${out}/demo-step2.png`, fullPage: true });
+await page3.click('#connectButtons'); await page3.waitForTimeout(400);
+const end = await page3.evaluate(() => ({ step2: !document.getElementById('step2').hidden, linked: window.demo.panels.panels.map((p) => p.buttonsConnected) }));
+const mirrorPng = await page3.evaluate(() => window.demo.panels.panels[0].userData.mirror.toDataURL('image/png'));
+(await import('node:fs')).writeFileSync(`${out}/input-test.png`, Buffer.from(mirrorPng.split(',')[1], 'base64'));
+const strict = { before, mid, end };
+console.log('strict', JSON.stringify(strict));
+const ok3 = before === true && mid.step2 && mid.screens === 1 && mid.linked[0] === false && /Step 2 of 2/.test(mid.text) && !end.step2 && end.linked[0] === true;
 console.log('errors', JSON.stringify(errors));
 await browser.close();
-const ok2 = ui2.linked.every(Boolean) && ui2.testA.knobs.right === 2 && ui2.screenAfterPress === -1 && ui2.mirrorDiff === 0 && ui2.after[0] === 1 && ui2.after[1] === -1;
+const ok2 = ok3 && step2Hidden && ui2.ids.length === 2 && ui2.linked.every(Boolean) && ui2.testA.knobs.right === 2 && ui2.screenAfterPress === -1 && ui2.mirrorDiff === 0 && ui2.after[0] === 1 && ui2.after[1] === -1;
 const ok = ok2 && ui.gauges === 7 && !f.onGround && f.alt > 650 && panelCheck.diffA === 0 && panelCheck.diffB === 0 && !errors.length;
 console.log(ok ? 'PASS' : 'FAIL');
 process.exit(ok ? 0 : 1);
