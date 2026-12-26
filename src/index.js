@@ -1,4 +1,5 @@
-// web-flight-panel (working name): show pictures on, light the LEDs of, and read the buttons and knobs of the
+// AvioWeave Flight Instrument Panel (avioweave-instrument-panel), part of the AvioWeave family of browser-based
+// flight simulator peripherals: show pictures on, light the LEDs of, and read the buttons and knobs of the
 // 320x240 flight instrument panel (USB 06A3:A2AE) from a web page. No dependencies, no build step.
 export const VERSION = '0.1.0';
 export { FlightPanels, FILTERS } from './panels.js';

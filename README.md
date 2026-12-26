@@ -1,15 +1,33 @@
-# Web Flight Panel (working name)
+# AvioWeave Flight Instrument Panel
 
-Drive a USB flight instrument panel straight from a web page. The panel is simply a 320 × 240 colour screen with
-eight LEDs, eight buttons and two knobs, so you can draw **anything** on it: gauges, a map, a clock, a score.
-This library shows any canvas on its screen, lights its LEDs, and reads its buttons and knobs. Plain JavaScript modules, no dependencies, no build step.
+AvioWeave Flight Instrument Panel. Part of the AvioWeave family of browser-based flight simulator peripherals.
+AvioWeave is a collection of open-source libraries that connects physical flight simulator hardware to web browsers,
+enabling cross-platform cockpit integration without manufacturer-specific desktop software.
+
+This library drives a USB flight instrument panel straight from a web page. The panel is simply a 320 × 240 colour
+screen with eight LEDs, eight buttons and two knobs, so you can draw **anything** on it: gauges, a map, a clock, a
+score. It shows any canvas on the panel's screen, lights its LEDs, and reads its buttons and knobs. Plain JavaScript
+modules, no dependencies, no build step.
 
 Works with the **Logitech G Flight Instrument Panel** (formerly Saitek Pro Flight Instrument Panel),
 USB id `06A3:A2AE`. Not made, endorsed or supported by Logitech; the names are used only to say which hardware
 this talks to.
 
-> Status: 0.1.0, unreleased. Built from published protocol notes and tested against a mock panel; first real
-> hardware test still to come.
+> Status: 0.1.0, unreleased. Built from published protocol notes, tested against a mock panel and on one real
+> panel (see Tested hardware).
+
+## About the name
+
+Avio represents aviation, while Weave represents both the World Wide Web and the interconnection of individual
+cockpit components into a unified experience.
+
+## Tested hardware
+
+| System | Status |
+| --- | --- |
+| macOS + Chrome | Confirmed on a real panel, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. No driver or setup needed. |
+| Windows + Chrome/Edge (Zadig / WinUSB) | Not yet tested on hardware. |
+| Linux + Chrome (udev rule) | Not yet tested on hardware. |
 
 ## Try the demo
 
@@ -92,7 +110,7 @@ Nothing to install and no extra steps. There is no macOS driver for the panel, s
 display interface, and Chrome's guidance for macOS is that a site "can connect to the device and claim any
 interfaces that aren't claimed by a kernel driver or another application". macOS's own HID driver takes the
 button interface, which is exactly what WebHID reads. Quit any other app that talks to the panel first.
-(Not yet confirmed on real hardware.)
+(Confirmed on real hardware, December 2026.)
 
 ### Windows
 
