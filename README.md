@@ -25,7 +25,7 @@ cockpit components into a unified experience.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | Confirmed on a real panel, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. No driver or setup needed. |
+| macOS + Chrome | Confirmed on a real panel, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. |
 | Windows + Chrome/Edge (Zadig / WinUSB) | Not yet tested on hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on hardware. |
 
