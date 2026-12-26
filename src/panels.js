@@ -105,6 +105,7 @@ export class FlightPanels extends EventTarget {
   get buttonsMissing() {
     if (!this.hid) return false;
     const unlinked = this.panels.filter((p) => p.displayConnected && !p.hidDevice).length;
+    this.waitingButtons = this.waitingButtons.filter((h) => h.opened !== false);   // drop closed or forgotten ones
     return unlinked > this.waitingButtons.length;
   }
 
@@ -136,6 +137,21 @@ export class FlightPanels extends EventTarget {
     for (const d of fresh) await this._offerButtons(d);
   }
 
+  /**
+   * Unlink every panel's buttons and ask again: each screen shows "press S1", "press S2"... and the buttons that press
+   * it get that screen. Use it when two panels' buttons ended up crossed (both look the same in Chrome's chooser).
+   */
+  pairAgain() {
+    for (const p of this.panels) {
+      delete p.userData.pairButton;
+      const hid = p.hidDevice;
+      if (!hid) continue;
+      p._dropButtons();
+      if (!this.waitingButtons.includes(hid)) this.waitingButtons.push(hid);
+    }
+    this._updatePairing();
+  }
+
   /** Close every panel (LEDs off, screen cleared). */
   async closeAll() {
     for (const p of [...this.panels]) await p.close();
@@ -144,9 +160,27 @@ export class FlightPanels extends EventTarget {
 
   /** Disconnect one panel and drop the browser's permission for it (USB and HID), e.g. to test the first-time Connect. */
   async forget(panel) {
+    const hid = panel.hidDevice;
     await panel.forget();
+    this.waitingButtons = this.waitingButtons.filter((h) => h !== hid && h.opened !== false);
     this.panels = this.panels.filter((p) => p !== panel);
     this._emit('disconnect', { panel });
+  }
+
+  /**
+   * Clean slate: close every panel and drop every USB and HID permission this site has for panels, including buttons
+   * that are waiting or ended up on the wrong screen. The next connectPanel() shows both choosers again.
+   */
+  async forgetAll() {
+    for (const p of [...this.panels]) {
+      await p.close();
+      this.panels = this.panels.filter((x) => x !== p);
+      this._emit('disconnect', { panel: p });
+    }
+    for (const h of this.waitingButtons) { if (h._pairListener) { h.removeEventListener('inputreport', h._pairListener); delete h._pairListener; } }
+    this.waitingButtons = [];
+    for (const d of ((await this.usb?.getDevices?.()) || []).filter(isPanel)) { try { await d.close?.(); } catch { /* */ } try { await d.forget?.(); } catch { /* */ } }
+    for (const d of ((await this.hid?.getDevices?.()) || []).filter(isPanel)) { try { await d.close?.(); } catch { /* */ } try { await d.forget?.(); } catch { /* */ } }
   }
 
   // ---------------------------------------------------------------- internals

@@ -85,6 +85,8 @@ a click.
   - `connectButtons()` links a panel's buttons and knobs (the buttons chooser only); `buttonsMissing` is true
     while some screen still has no buttons
   - `reconnect()` reopens every panel the site is already allowed to use; `permittedDevices()` lists them
+  - `pairAgain()` unlinks every panel's buttons and asks again ("press S1" on one screen, "S2" on the next)
+  - `forgetAll()` closes every panel and drops all of the site's panel permissions (clean slate)
   - `forget(panel)` disconnects a panel and drops the browser's permission for it, so the next `connectPanel()`
     shows the choosers again (handy for testing first-time setup)
   - `panels` lists the open panels; events `connect`, `disconnect`, `buttons`, `pairing`

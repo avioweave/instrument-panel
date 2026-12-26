@@ -366,3 +366,37 @@ test('Step 2: picking the buttons of a panel that is already linked gives a clea
   await panels.connectButtons(); await settle();
   assert.ok(!panels.buttonsMissing);
 });
+
+test('pairAgain(): crossed buttons are unlinked and re-linked by pressing the prompted S button', async () => {
+  const bus = createMockPanels(2);
+  const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
+  const a = await panels.connect(); const b = await panels.connect(); await settle();
+  // cross them on purpose: A's screen gets B's buttons and the other way round
+  await panels._link(a, bus.panels[1].hidDevice); await panels._link(b, bus.panels[0].hidDevice); await settle();
+  const prompts = [];
+  panels.addEventListener('pairing', (e) => prompts.push([e.detail.panel, e.detail.button]));
+  panels.pairAgain(); await settle();
+  assert.equal(prompts.length, 2);
+  assert.ok(!a.buttonsConnected && !b.buttonsConnected);
+  const want = new Map(prompts.map(([p, btn]) => [p, btn]));
+  bus.panels[0].click(want.get(a)); await settle();    // press A's prompt on physical panel A
+  bus.panels[1].click(want.get(b)); await settle();
+  assert.equal(a.hidDevice, bus.panels[0].hidDevice);
+  assert.equal(b.hidDevice, bus.panels[1].hidDevice);
+});
+
+test('forgetAll(): crossed two-panel mess -> clean slate, next Connect asks for screen and buttons again', async () => {
+  const bus = createMockPanels(2);
+  const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
+  const a = await panels.connect(); const b = await panels.connect(); await settle();
+  await panels._link(a, bus.panels[1].hidDevice); await panels._link(b, bus.panels[0].hidDevice); await settle();
+  await panels.forgetAll();
+  assert.equal(panels.panels.length, 0);
+  assert.equal((await bus.usb.getDevices()).length, 0);
+  assert.equal((await bus.hid.getDevices()).length, 0);
+  let hidAsked = 0; const real = bus.hid.requestDevice;
+  bus.hid.requestDevice = async (o) => { hidAsked++; return real(o); };
+  const again = await panels.connectPanel(); await settle();
+  assert.equal(hidAsked, 1);
+  assert.equal(again.buttons, 'linked');
+});
