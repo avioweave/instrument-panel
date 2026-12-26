@@ -33,6 +33,12 @@
         <button id="connectButtons">Step 2 of 2: allow knobs &amp; buttons</button>
         <p>Chrome asks separately for the screen and for the buttons, so it needs one more click.</p>
       </div>
+      <div class="pairTools">
+        <button id="pairAgain" title="Every screen shows a number: turn a knob on a panel to that number, then press any button">Pair buttons again</button>
+        <button id="forgetAll" title="Disconnect every panel and make the browser forget them, then connect again">Forget all panels</button>
+        <span class="hint">Buttons on the wrong screen? Pair again. Still stuck? Forget all and connect again.</span>
+      </div>
+      <p id="dialing" class="dialing" hidden></p>
       <div id="panelList"></div>
     </div>
     <p id="noUsb" hidden>This browser can't talk to USB devices, so the dashboard runs on its own. To use a panel,

@@ -145,7 +145,7 @@ test('a panel that never replies times out instead of hanging', async () => {
 });
 
 // ---------------------------------------------------------------- two panels at once
-test('two panels: separate ids, pictures, LEDs; buttons linked one panel at a time by "press any button"', async () => {
+test('two panels: separate ids, pictures, LEDs; buttons linked by dialing the screen number with a knob', async () => {
   const bus = createMockPanels(2, { serials: ['A100', ''] });       // the second panel has no serial number
   const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid, minFrameMs: 0 });
   const a = await panels.connect();
@@ -163,17 +163,24 @@ test('two panels: separate ids, pictures, LEDs; buttons linked one panel at a ti
   assert.deepEqual(bus.panels[0].leds, { 2: true });
   assert.deepEqual(bus.panels[1].leds, { 5: true });
 
-  // both button devices arrive; neither screen knows which is its own, so the screens ask one at a time
-  const prompts = [];
-  panels.addEventListener('pairing', (e) => prompts.push(`${e.detail.panel.id}:${e.detail.button} ${e.detail.index}/${e.detail.total}`));
+  // both button devices arrive; neither screen knows which is its own, so each screen shows a number
+  const prompts = [], dials = [];
+  panels.addEventListener('pairing', (e) => prompts.push(`${e.detail.panel.id}:${e.detail.number}`));
+  panels.addEventListener('dial', (e) => dials.push(`${e.detail.value}->${e.detail.target?.id}`));
   await panels.connectButtons(); await panels.connectButtons(); await settle();
-  assert.deepEqual(prompts, ['A100:any 1/2']);
+  assert.deepEqual(prompts, ['A100:1', 'panel 2:2']);
   assert.ok(!a.buttonsConnected && !b.buttonsConnected);
-  assert.equal(a.userData.pairButton, 'ANY'); assert.equal(b.userData.pairButton, 'WAIT');
-  // the user presses any button on the first physical panel (its screen asks), then on the second
+  assert.deepEqual(panels.dialing.map((d) => d.value), [1, 1]);     // every dial starts at 1
+  // the first physical panel's screen shows 1 and its dial is already at 1: just press
   bus.panels[0].click('S4'); await settle();
-  assert.deepEqual(prompts, ['A100:any 1/2', 'panel 2:any 2/2']);
-  bus.panels[1].turn('left', 1); await settle();
+  assert.equal(a.hidDevice, bus.panels[0].hidDevice);
+  // the second: dial 1 is taken now, so a press does nothing until a knob turns to 2
+  bus.panels[1].click('S1'); await settle();
+  assert.ok(!b.buttonsConnected);
+  bus.panels[1].turn('left', 1); await settle();                    // 1 -> wraps back to 2 (two numbers)
+  assert.deepEqual(dials, ['2->panel 2']);
+  assert.ok([1, 2, 3, 4, 5, 6, 7, 8].every((i) => bus.panels[1].leds[i]), 'the dialed screen lights all its LEDs');
+  bus.panels[1].click('UP'); await settle();
   assert.ok(a.buttonsConnected && b.buttonsConnected);
   assert.equal(a.hidDevice, bus.panels[0].hidDevice);
   assert.equal(b.hidDevice, bus.panels[1].hidDevice);
@@ -203,7 +210,7 @@ test('two panels reconnect after a reload, each with its own id', async () => {
 });
 
 // ---------------------------------------------------------------- input test screen
-import { createInputTest } from '../src/index.js';
+import { createInputTest, drawPairingScreen } from '../src/index.js';
 
 // a pretend 2D canvas context that just records text, so the screen can be checked without a browser
 function fakeCtx() {
@@ -378,22 +385,31 @@ test('Step 2: picking the buttons of a panel that is already linked gives a clea
   assert.ok(!panels.buttonsMissing);
 });
 
-test('pairAgain(): crossed buttons are unlinked and re-linked one panel at a time', async () => {
+test('pairAgain(): crossed buttons are unlinked and re-linked by knob dial', async () => {
   const bus = createMockPanels(2);
   const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
   const a = await panels.connect(); const b = await panels.connect(); await settle();
   // cross them on purpose: A's screen gets B's buttons and the other way round
   await panels._link(a, bus.panels[1].hidDevice); await panels._link(b, bus.panels[0].hidDevice); await settle();
   const prompts = [];
-  panels.addEventListener('pairing', (e) => prompts.push([e.detail.panel, e.detail.button]));
+  panels.addEventListener('pairing', (e) => prompts.push([e.detail.panel, e.detail.number]));
   panels.pairAgain(); await settle();
-  assert.equal(prompts.length, 1); assert.equal(prompts[0][0], a);   // one screen at a time
+  assert.deepEqual(prompts, [[a, 1], [b, 2]]);                     // every screen shows its number at once
   assert.ok(!a.buttonsConnected && !b.buttonsConnected);
-  bus.panels[0].click('S6'); await settle();    // any button on physical panel A, whose screen asks
-  assert.equal(prompts.length, 2); assert.equal(prompts[1][0], b);
-  bus.panels[1].click('S1'); await settle();
-  assert.equal(a.hidDevice, bus.panels[0].hidDevice);
+  bus.panels[1].turn('right', 1); bus.panels[1].click('S6'); await settle();   // physical B dials 2 (B's screen)
   assert.equal(b.hidDevice, bus.panels[1].hidDevice);
+  bus.panels[0].click('S1'); await settle();                     // physical A is still at 1 = A's screen
+  assert.equal(a.hidDevice, bus.panels[0].hidDevice);
+  // pairing is over: numbers and dials are gone, LEDs off
+  assert.equal(panels.pairTotal, 0); assert.equal(panels.dials.size, 0);
+  assert.ok(!a.userData.pairNumber && !b.userData.pairNumber);
+  assert.ok(![1, 2, 3, 4, 5, 6, 7, 8].some((i) => bus.panels[0].leds[i]));
+  // one panel: pairAgain links it straight back, no dialing
+  const one = createMockPanel();
+  const solo = new FlightPanels({ usb: one.usb, hid: one.hid });
+  const p = (await solo.connectPanel()).panel; await settle();
+  solo.pairAgain(); await settle();
+  assert.ok(p.buttonsConnected); assert.equal(solo.pairTotal, 0);
 });
 
 test('forgetAll(): crossed two-panel mess -> clean slate, next Connect asks for screen and buttons again', async () => {
@@ -426,20 +442,96 @@ test('second panel: picking its buttons never links by guess; pressing on the wr
   assert.equal(b.panel.hidDevice, bus.panels[1].hidDevice);
 });
 
-test('eight panels (more than S1-S6): each links in turn with "press any button"', async () => {
-  const n = 8;
+// ---------------------------------------------------------------- many panels: knob dial pairing
+// A small seeded random number generator, so a failing order can be replayed.
+function rng(seed) { return () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }; }
+function shuffle(list, rand) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// Connect n screens, then hand out the n button devices in a random order (like Chrome's chooser), then pair every
+// physical panel in a random order: turn a knob until its own screen's number shows, then press a button.
+async function pairMany(n, seed) {
+  const rand = rng(seed);
   const bus = createMockPanels(n);
   const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
   const screens = [];
   for (let i = 0; i < n; i++) screens.push(await panels.connect());
-  const prompts = [];
-  panels.addEventListener('pairing', (e) => prompts.push(e.detail.panel));
-  for (let i = 0; i < n; i++) await panels.connectButtons();
+  const order = shuffle(bus.panels, rand);
+  for (const m of order) await panels._offerButtons(m.hidDevice);
   await settle();
-  for (let i = 0; i < n; i++) {
-    assert.equal(prompts[i], screens[i]);                     // screen i is the one asking now
-    bus.panels[i].click(['S1', 'DOWN', 'S6'][i % 3]); await settle();
+  // every screen shows its own number 1..n
+  assert.deepEqual(screens.map((s) => s.userData.pairNumber).sort((x, y) => x - y), Array.from({ length: n }, (_, i) => i + 1));
+  assert.equal(panels.dialing.length, n);
+  const dials = [];
+  panels.addEventListener('dial', (e) => dials.push(e.detail));
+  for (const i of shuffle([...Array(n).keys()], rand)) {
+    const m = bus.panels[i], want = screens[i].userData.pairNumber;
+    const now = panels.dials.get(m.hidDevice);
+    // turn either knob either way: clockwise counts up, counter-clockwise counts down (wrapping through n -> 1)
+    const up = ((want - now) % n + n) % n;
+    const knob = rand() < 0.5 ? 'left' : 'right';
+    if (rand() < 0.5) m.turn(knob, up || n); else m.turn(knob, -((n - up) % n || n));
+    assert.equal(panels.dials.get(m.hidDevice), want);
+    assert.equal(dials.at(-1).target, screens[i], 'the dial event names the screen showing that number');
+    // only the screen being dialed is lit (LED commands take a moment to reach the panel)
+    await settle();
+    screens.forEach((s, k) => { if (!s.hidDevice) assert.equal(!!bus.panels[k].leds[1], k === i, `screen ${k} lit?`); });
+    m.click(['S1', 'DOWN', 'S6', 'UP'][i % 4]); await settle();
+    assert.equal(screens[i].hidDevice, m.hidDevice);
+    // the numbers of the screens still waiting never change while pairing goes on
+    screens.forEach((s) => { if (!s.hidDevice) assert.ok(s.userData.pairNumber >= 1 && s.userData.pairNumber <= n); });
   }
   screens.forEach((s, i) => assert.equal(s.hidDevice, bus.panels[i].hidDevice));
   assert.ok(!panels.buttonsMissing);
+  assert.equal(panels.pairTotal, 0);
+  return { bus, panels, screens };
+}
+
+test('eight panels pair in a random order by knob dial', async () => {
+  for (const seed of [1, 2, 3]) await pairMany(8, seed);
+});
+
+test('eighteen panels pair in a random order by knob dial', async () => {
+  for (const seed of [7, 8]) await pairMany(18, seed);
+});
+
+test('dial wraps 1..N both ways; a press on an already linked number does nothing harmful', async () => {
+  const bus = createMockPanels(3);
+  const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
+  const s = [await panels.connect(), await panels.connect(), await panels.connect()];
+  for (const m of bus.panels) await panels._offerButtons(m.hidDevice);
+  await settle();
+  const m0 = bus.panels[0].hidDevice;
+  bus.panels[0].turn('right', -1); assert.equal(panels.dials.get(m0), 3);   // 1 back to 3
+  bus.panels[0].turn('left', 1); assert.equal(panels.dials.get(m0), 1);     // 3 on to 1
+  bus.panels[0].turn('right', 4); assert.equal(panels.dials.get(m0), 2);    // 1 -> 2 -> 3 -> 1 -> 2
+  bus.panels[1].turn('left', 1); bus.panels[1].click('S2'); await settle();  // physical 1 dials 2 = screen 2
+  assert.equal(s[1].hidDevice, bus.panels[1].hidDevice);
+  // physical 0 is also on 2, which is linked now: the press is ignored and nothing changes
+  const logs = [];
+  panels.addEventListener('log', (e) => logs.push(e.detail.message));
+  bus.panels[0].click('S3'); await settle();
+  assert.equal(s[1].hidDevice, bus.panels[1].hidDevice);
+  assert.ok(!s[0].buttonsConnected && !s[2].buttonsConnected);
+  assert.ok(panels.waitingButtons.includes(m0));
+  assert.match(logs[0], /already linked/);
+  // numbers did not shift: 1 and 3 still wait, the dial still runs 1..3
+  assert.deepEqual([s[0].userData.pairNumber, s[2].userData.pairNumber], [1, 3]);
+  bus.panels[0].turn('right', 2); assert.equal(panels.dials.get(m0), 1);    // 2 -> 3 -> 1
+  bus.panels[0].click('S1'); await settle();
+  assert.equal(s[0].hidDevice, m0);
+  bus.panels[2].turn('left', 2); bus.panels[2].click('S1'); await settle();   // 1 -> 2 -> 3
+  assert.equal(s[2].hidDevice, bus.panels[2].hidDevice);
+});
+
+test('pairing screen: big number, the knob instruction, and what is being dialed', () => {
+  const ctx = fakeCtx();
+  drawPairingScreen(ctx, { number: 3, highlighted: true, dialing: [3], id: 'panel 3' });
+  assert.ok(ctx.texts.includes('3'));
+  assert.ok(ctx.texts.includes('Turn a knob on this panel') && ctx.texts.includes('to show 3, then press any button'));
+  assert.ok(ctx.texts.includes('Dialing: 3'));
+  const many = fakeCtx();
+  drawPairingScreen(many, { number: 1, dialing: Array.from({ length: 18 }, (_, i) => i + 1) });
+  const lines = many.texts.filter((t) => /Dialing|\d, \d/.test(t));
+  assert.equal(lines.length, 2, 'eighteen dials wrap onto two lines');
+  assert.equal(lines.join(' ').match(/\d+/g).length, 18);
 });

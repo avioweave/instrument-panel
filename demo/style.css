@@ -23,3 +23,6 @@ select { font: inherit; background: #1f2a36; color: inherit; border: 1px solid #
 .panelRow .status { color: #8b98a5; font-size: 13px; margin-left: 6px; }
 .log { font: 12px/1.5 ui-monospace, monospace; color: #b8c4d0; max-height: 180px; overflow: auto; padding-left: 18px; }
 .mirror { width: 320px; max-width: 100%; margin-top: 6px; border-radius: 8px; border: 1px solid #3a4756; }
+.pairTools { margin: 10px 0; }
+/* what each set of waiting buttons is dialing while panels pair (knob turned to a screen's number) */
+.dialing { margin: 8px 0; padding: 8px 12px; border-left: 4px solid #ffd166; background: #2a2414; font-variant-numeric: tabular-nums; }

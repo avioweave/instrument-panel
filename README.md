@@ -37,10 +37,12 @@ Open `index.html` through any web server (GitHub Pages works as is: static files
 python3 -m http.server 8000     # then open http://localhost:8000/
 ```
 
-Fly the toy airplane with the keyboard. The six gauges and a clock screen are drawn on canvases; click **Connect panel** and the
-panel shows the same picture as the screen. Without a panel the dashboard works on its own, and the Connect button
-only appears in browsers that have WebUSB. Add `?mock=1` to the address to try the panel UI with two pretend panels (`?mock=strict` also pretends Chrome
-refused the second chooser, so the Step 2 button shows).
+Fly the toy airplane with the keyboard: **W / S** throttle up / down, **↓** pull back (nose up), **↑** push (nose
+down), **← / →** bank to turn, **R** back to the runway. To take off, hold W until about 55 knots, then hold ↓.
+The six gauges and a clock screen are drawn on canvases; click **Connect panel** and the panel shows the same
+picture as the screen. Without a panel the dashboard works on its own, and the Connect button only appears in
+browsers that have WebUSB. Add `?mock=1` to the address to try the panel UI with two pretend panels
+(`&panels=8` for eight; `?mock=strict` also pretends Chrome refused the second chooser, so the Step 2 button shows).
 
 A newly connected panel starts on the **input test** screen (also mirrored on the page): a picture of the panel's
 buttons and knobs that lights up the moment you press or turn one, with click counters, the last event
@@ -85,11 +87,15 @@ a click.
   - `connectButtons()` links a panel's buttons and knobs (the buttons chooser only); `buttonsMissing` is true
     while some screen still has no buttons
   - `reconnect()` reopens every panel the site is already allowed to use; `permittedDevices()` lists them
-  - `pairAgain()` unlinks every panel's buttons and asks again, one panel at a time ("press any button on this panel")
+  - `pairAgain()` unlinks every panel's buttons and pairs them again by knob (see "More than one panel")
+  - `dialing` lists the buttons waiting for a screen and the number each one dials: `[{ device, value, target }]`
   - `forgetAll()` closes every panel and drops all of the site's panel permissions (clean slate)
   - `forget(panel)` disconnects a panel and drops the browser's permission for it, so the next `connectPanel()`
     shows the choosers again (handy for testing first-time setup)
-  - `panels` lists the open panels; events `connect`, `disconnect`, `buttons`, `pairing`
+  - `panels` lists the open panels; events `connect`, `disconnect`, `buttons`, `pairing` `{panel, number}`,
+    `dial` `{value, target}`
+- `drawPairingScreen(ctx, { number, highlighted, dialing, id })`: the pairing picture, for pages that mirror it or
+  draw it themselves (`new FlightPanels({ drawPrompts: false })`)
 - `FlightPanel`: one physical panel.
   - `id`: the USB serial number if the panel has one, otherwise `panel 1`, `panel 2`… in connection order
   - `drawCanvas(canvasOrImageData)`: newest picture wins, unchanged pictures are skipped, at most one picture
@@ -107,11 +113,22 @@ a click.
 
 Every panel is its own `FlightPanel` with its own picture, LEDs and events. Screens are told apart by USB serial
 number, or by connection order when there is none; show `panel.id` so you can label the real panels.
-The buttons arrive through WebHID, which does not report serial numbers. With one panel they link by themselves.
-With several, the screens take turns: one shows **"press any button on this panel"** with all its lights on, the
-others say **"Wait…"**. Press any button or turn a knob on the lit panel, and the next one asks. This works for any
-number of panels. It happens again after a reload when two or more panels are connected, because the browser gives
-the button side of the device no serial number to remember it by.
+The buttons arrive through WebHID, which does not report serial numbers (and Chrome lists every panel under the
+same name, in a changing order). With one panel they link by themselves. With several, you pair them with a knob:
+
+1. Every screen without buttons shows its own big number (1, 2, 3 …) and **"Turn a knob on this panel to show 1,
+   then press any button"**.
+2. Every panel's buttons have their own dial, starting at 1. Turn either knob on a panel: the dial goes up or down
+   (after the last number it wraps back to 1), and the screen showing that number turns yellow with all 8 LEDs on,
+   so you can see which screen you are tuned to. Every screen also shows what is being dialed (`Dialing: 3`, or a
+   list when several panels are waiting).
+3. When the yellow screen is the one on the same panel, press any button. Those buttons now belong to that screen.
+
+Turning a knob is easier than finding a particular button on panels that aren't bolted down, and it works for any
+number of panels (tested with 8 and 18 pretend panels). Numbers don't change while you pair. Pressing while the
+dial points at a number that is already linked does nothing, so you can just turn on. If buttons still end up on
+the wrong screen, `pairAgain()` starts over. Pairing happens again after a reload when two or more panels are
+connected, because the browser gives the button side of the device no serial number to remember it by.
 
 ## Browser support
 
