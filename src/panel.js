@@ -40,7 +40,7 @@ export class FlightPanel extends EventTarget {
     super();
     this.usbDevice = usbDevice;
     this.id = o.id || usbDevice.serialNumber || '?';
-    this.minFrameMs = o.minFrameMs ?? 200;   // USB "full speed" moves about 4-5 full pictures per second at best
+    this.minFrameMs = o.minFrameMs ?? 200;   // a cautious default pace; the panel's real frame rate is not measured yet
     this.flip = o.flip ?? true;              // the panel wants rows bottom-up; set false if a panel shows it upside down
     this.rgb = !!o.rgb;                      // set true if red and blue come out swapped
     this.reverseKnobs = !!o.reverseKnobs;    // some panels report their knobs backwards

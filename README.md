@@ -13,8 +13,25 @@ Works with the **Logitech G Flight Instrument Panel** (formerly Saitek Pro Fligh
 USB id `06A3:A2AE`. Not made, endorsed or supported by Logitech; the names are used only to say which hardware
 this talks to.
 
-> Status: 0.1.0, unreleased. Built from published protocol notes, tested against a mock panel and on one real
-> panel (see Tested hardware).
+> Status: 0.1.0. Built from published protocol notes, tested against mock panels and on real panels (see Tested
+> hardware).
+
+**Live demo:** https://lewismoten.github.io/avioweave-instrument-panel/ (fly a toy airplane with the keyboard;
+add `?mock=1` to try the panel features without hardware).
+
+**Video:** [Real Cockpit Gauges, Running in a Web Browser on a Mac](https://youtu.be/faX8tNWZ3VU)
+
+## What the panel is
+
+The panel is a simple low-resolution display: 320 × 240 pixels, 24-bit color. Next to it are six buttons that can
+light up (S1-S6), up and down buttons that also light up, and two rotary encoder knobs.
+
+Every screen update is one full, uncompressed picture (230,400 bytes). There is no partial update, no compression
+and no color-depth option. The panel draws nothing by itself: it has no built-in gauges or avionics. Your page
+draws everything and sends the finished picture.
+
+This is what the publicly available documentation and open-source projects show (see Sources). We did not and will
+not reverse engineer the manufacturer's driver or software.
 
 ## About the name
 
@@ -25,7 +42,7 @@ cockpit components into a unified experience.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | Confirmed on a real panel, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. |
+| macOS + Chrome | Confirmed with one panel and with two panels at once, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. Knob pairing (above) is tested on pretend panels so far. |
 | Windows + Chrome/Edge (Zadig / WinUSB) | Not yet tested on hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on hardware. |
 
@@ -141,8 +158,9 @@ connected, because the browser gives the button side of the device no serial num
 Both APIs need a **secure context**: `https://…` or `http://localhost`. Each needs a click on a button the first
 time (the browser asks which device to allow); after that `reconnect()` works without asking.
 
-USB 2.0 full speed limits the picture rate: a full screen is 230,400 bytes, so expect about 4-5 pictures a second.
-The library sends a new picture only when the last one arrived and the picture changed.
+Picture rate: a full screen is 230,400 bytes. The panel's bulk endpoints report 512-byte packets (USB 2.0 high
+speed); the real frame rate has not been measured yet. By default the library sends at most one picture every
+200 ms (`minFrameMs`), only after the last one arrived, and skips pictures that did not change.
 
 ### macOS
 

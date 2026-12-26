@@ -21,8 +21,8 @@ const CONFIG = {
   interfaces: [
     { interfaceNumber: 0, alternates: [{ alternateSetting: 0, interfaceClass: 3, endpoints: [{ endpointNumber: 1, direction: 'in', type: 'interrupt', packetSize: 8 }] }] },
     { interfaceNumber: 1, alternates: [{ alternateSetting: 0, interfaceClass: 0xff, endpoints: [
-      { endpointNumber: 2, direction: 'out', type: 'bulk', packetSize: 64 },
-      { endpointNumber: 2, direction: 'in', type: 'bulk', packetSize: 64 },
+      { endpointNumber: 2, direction: 'out', type: 'bulk', packetSize: 512 },   // high speed, like the real panel
+      { endpointNumber: 2, direction: 'in', type: 'bulk', packetSize: 512 },
     ] }] },
   ],
 };
