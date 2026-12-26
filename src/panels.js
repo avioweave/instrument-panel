@@ -226,11 +226,17 @@ export class FlightPanels extends EventTarget {
     const screens = this.panels.filter((p) => p.displayConnected && !p.hidDevice);
     const waiting = this.waitingButtons;
     if (!waiting.length || !screens.length) return;
-    if (screens.length === 1 && waiting.length === 1) { this._link(screens[0], waiting[0]); return; }
+    // Link without asking only when there is just one panel at all. With two or more, Chrome's buttons chooser shows
+    // them all under the same name in a shifting order, so a guess could cross them: ask for a press instead.
+    const shown = this.panels.filter((p) => p.displayConnected).length;
+    if (shown === 1 && screens.length === 1 && waiting.length === 1) { this._link(screens[0], waiting[0]); return; }
     // Several possible matches: give each unlinked screen its own button to press.
-    screens.forEach((panel, i) => {
-      const button = SOFT[i % SOFT.length];
-      if (panel.userData.pairButton === button) return;
+    // A screen keeps the button it already asked for, so the prompt never changes while you are pressing.
+    const used = new Set(screens.map((p) => p.userData.pairButton).filter(Boolean));
+    screens.forEach((panel) => {
+      if (panel.userData.pairButton) return;
+      const button = SOFT.find((b) => !used.has(b)) || SOFT[0];
+      used.add(button);
       panel.userData.pairButton = button;
       this._emit('pairing', { panel, button });
       if (this.drawPrompts) drawPairPrompt(panel, button);

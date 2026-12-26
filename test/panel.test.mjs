@@ -329,8 +329,13 @@ test('connectPanel with two panels: each click adds one whole panel', async () =
   const bus = createMockPanels(2, { serials: ['L', 'R'] });
   const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
   const a = await panels.connectPanel(); await settle();
+  const prompts = [];
+  panels.addEventListener('pairing', (e) => prompts.push(e.detail));
   const b = await panels.connectPanel(); await settle();
-  assert.deepEqual([a.buttons, b.buttons], ['linked', 'linked']);
+  // the second panel is never linked by guess: its screen asks for a press first
+  assert.deepEqual([a.buttons, b.buttons], ['linked', 'pairing']);
+  assert.equal(prompts.length, 1); assert.equal(prompts[0].panel, b.panel);
+  bus.panels[1].click(prompts[0].button); await settle();
   assert.equal(a.panel.hidDevice, bus.panels[0].hidDevice);
   assert.equal(b.panel.hidDevice, bus.panels[1].hidDevice);
 });
@@ -399,4 +404,18 @@ test('forgetAll(): crossed two-panel mess -> clean slate, next Connect asks for 
   const again = await panels.connectPanel(); await settle();
   assert.equal(hidAsked, 1);
   assert.equal(again.buttons, 'linked');
+});
+
+test('second panel: picking its buttons never links by guess; pressing on the wrong panel links nothing', async () => {
+  const bus = createMockPanels(2, { serials: ['L', 'R'] });
+  const panels = new FlightPanels({ usb: bus.usb, hid: bus.hid });
+  const a = await panels.connectPanel(); await settle();
+  const prompts = [];
+  panels.addEventListener('pairing', (e) => prompts.push(e.detail));
+  const b = await panels.connectPanel(); await settle();
+  bus.panels[0].click(prompts[0].button); await settle();      // wrong panel (already linked to A)
+  assert.ok(!b.panel.buttonsConnected);
+  assert.equal(a.panel.hidDevice, bus.panels[0].hidDevice);
+  bus.panels[1].click(prompts[0].button); await settle();      // right panel
+  assert.equal(b.panel.hidDevice, bus.panels[1].hidDevice);
 });
