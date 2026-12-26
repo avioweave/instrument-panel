@@ -240,3 +240,33 @@ test('input test screen follows buttons, knobs and LEDs', async () => {
   assert.ok(ctx.texts.some((s) => s.startsWith('LEDs 1-8') && s.includes('○ ○ ○ ● ○')));
   assert.ok(ctx.texts.includes(`INPUT TEST · ${panel.id}`));
 });
+
+// Layout as on the real panel: S1-S6 down the left, then along the bottom: left knob, UP over DOWN, right knob.
+import { INPUT_TEST_LAYOUT } from '../src/index.js';
+
+test('input test layout: UP/DOWN stacked between the knobs, labels clear of the exit hint', () => {
+  const at = {};                                   // text -> [x, y] where it was drawn
+  const ctx = new Proxy({}, {
+    get(_, key) { return key === 'fillText' ? (s, x, y) => { at[String(s).trim()] = [x, y]; } : () => {}; },
+    set() { return true; },
+  });
+  createInputTest(null).draw(ctx);
+  const L = INPUT_TEST_LAYOUT;
+  const [upX, upY] = at['▲ UP'], [dnX, dnY] = at['▼ DN'];
+  const [leftX, leftLabelY] = at.LEFT, [rightX, rightLabelY] = at.RIGHT;
+  // knobs bottom left / bottom right, arrows in the middle between them, UP above DOWN in one column
+  assert.ok(leftX < upX && upX < rightX, `UP x ${upX} not between knobs ${leftX}..${rightX}`);
+  assert.ok(Math.abs(upX - (leftX + rightX) / 2) < 12, 'arrows centred between the knobs');
+  assert.ok(Math.abs(upX - dnX) < 1 && upY < dnY, 'UP stacked above DOWN');
+  assert.ok(L.up.x > L.leftKnob.x + L.leftKnob.r && L.up.x + L.up.w < L.rightKnob.x - L.rightKnob.r, 'arrow boxes do not touch the knobs');
+  assert.ok(L.down.y + L.down.h > L.leftKnob.y - L.leftKnob.r && L.up.y < L.leftKnob.y + L.leftKnob.r, 'arrows share the knob row');
+  assert.ok(L.leftKnob.y > 120 && L.rightKnob.y === L.leftKnob.y, 'knobs on one row in the lower half');
+  // S1-S6 in the left column, top to bottom, left of everything else
+  const s = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map((n) => at[n]);
+  s.forEach(([x, y], i) => { assert.ok(x < L.leftKnob.x - L.leftKnob.r); if (i) assert.ok(y > s[i - 1][1]); });
+  // knob labels (11 px) end at least 8 px above the exit hint (10 px)
+  const hintY = at['hold UP + DOWN together to leave this screen'][1];
+  assert.equal(hintY, L.exitHintY);
+  for (const y of [leftLabelY, rightLabelY, L.down.y + L.down.h]) assert.ok(y + 6 + 8 <= hintY - 5, `label at ${y} too close to hint`);
+  assert.ok(L.rightKnob.x + L.rightKnob.r <= 320, 'right knob fits on screen');
+});

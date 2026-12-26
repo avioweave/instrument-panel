@@ -88,7 +88,7 @@ const ui2 = await page2.evaluate(async () => {
   out.frameA = mock.panels[0].frames.length;
   const c = panels.panels[0].userData.mirror.getContext('2d').getImageData(0, 0, 320, 240).data;
   let diff = 0;
-  for (const [x, y] of [[30, 125], [160, 44], [288, 20]]) { const p = mock.panels[0].pixel(x, y), i = (y * 320 + x) * 4; diff += Math.abs(p[0] - c[i]) + Math.abs(p[1] - c[i + 1]) + Math.abs(p[2] - c[i + 2]); }
+  for (const [x, y] of [[30, 125], [188, 40], [188, 144], [100, 160], [276, 160]]) { const p = mock.panels[0].pixel(x, y), i = (y * 320 + x) * 4; diff += Math.abs(p[0] - c[i]) + Math.abs(p[1] - c[i + 1]) + Math.abs(p[2] - c[i + 2]); }
   out.mirrorDiff = diff;
   // leave the test with UP + DOWN, then the right knob steps through screens; panel B keeps its own screen
   mock.panels[0].press('UP'); mock.panels[0].press('DOWN'); mock.panels[0].release('UP'); mock.panels[0].release('DOWN');

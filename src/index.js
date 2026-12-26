@@ -5,7 +5,7 @@ export const VERSION = '0.1.0';
 export { FlightPanels, FILTERS } from './panels.js';
 export { FlightPanel } from './panel.js';
 export { createMockPanels, createMockPanel } from './mock.js';
-export { createInputTest } from './screens/input-test.js';
+export { createInputTest, LAYOUT as INPUT_TEST_LAYOUT } from './screens/input-test.js';
 export {
   VENDOR_ID, PRODUCT_ID, W as WIDTH, H as HEIGHT, IMAGE_BYTES, HEADER_BYTES, REQ, BITS, LABELS, LED_UP, LED_DOWN,
   header, parseHeader, initCmd, clearCmd, imageCmd, ledCmd, rgbaToPanel, reportMask, decodeEdges, toHex,

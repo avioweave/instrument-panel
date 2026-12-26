@@ -8,11 +8,25 @@
 // Show the same canvas on the page and on the panel: even if the panel's screen stays dark, the page mirror tells
 // you whether the buttons and knobs reach the browser.
 //
-// The layout follows the hardware: S1-S6 run down the left edge of the screen (each with an LED), the up/down page
-// buttons (LEDs 7 and 8) and two knobs. Each knob is a single ring: the panel reports one pair of bits per knob
-// (clockwise / counter-clockwise), with no separate inner and outer ring.
+// The layout follows the hardware (checked on a real panel): S1-S6 run down the left edge of the screen (each with
+// an LED); below the screen sit the left knob (bottom left), the UP/DOWN page buttons stacked in the middle
+// (LEDs 7 and 8) and the right knob (bottom right). Each knob is a single ring: the panel reports one pair of bits
+// per knob (clockwise / counter-clockwise), with no separate inner and outer ring.
 
 const BUTTON_ORDER = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
+
+// Where everything is drawn on the 320x240 screen (exported so tests can check the layout).
+// The knobs and the arrows share one row at the bottom; the text lines sit above them, centred on the area right
+// of the S buttons; the knob labels end well above the exit hint at the bottom edge.
+export const LAYOUT = {
+  soft: { x: 6, y: 8, w: 44, h: 26, step: 38 },        // S1-S6, one below the other
+  textX: 188,                                          // centre of the free area right of the S buttons
+  leftKnob: { x: 100, y: 160, r: 32 },
+  rightKnob: { x: 276, y: 160, r: 32 },
+  up: { x: 162, y: 131, w: 52, h: 26 },                // UP above DOWN, centred between the knobs
+  down: { x: 162, y: 163, w: 52, h: 26 },
+  exitHintY: 228,
+};
 const NICE = { LEFT: 'Left knob', RIGHT: 'Right knob', UP: 'Up button', DOWN: 'Down button' };
 
 export function createInputTest(panel = null) {
@@ -58,33 +72,34 @@ export function createInputTest(panel = null) {
       ctx.fillRect(0, 0, 320, 240);
       const led = (i) => !!this.leds?.get(i);
 
+      const L = LAYOUT;
       // S1-S6 down the left edge, where the real buttons sit next to the screen
       BUTTON_ORDER.forEach((name, i) => {
-        drawButton(ctx, 6, 8 + i * 38, 44, 26, name, this.held.has(name), led(i + 1));
+        drawButton(ctx, L.soft.x, L.soft.y + i * L.soft.step, L.soft.w, L.soft.h, name, this.held.has(name), led(i + 1));
       });
-      // up / down page buttons, top right
-      drawButton(ctx, 262, 8, 52, 26, '▲ UP', this.held.has('UP'), led(7));
-      drawButton(ctx, 262, 40, 52, 26, '▼ DN', this.held.has('DOWN'), led(8));
-      // the two knobs, bottom left and bottom right of the centre area
+      // bottom row, as on the panel: left knob, UP over DOWN in the middle, right knob
       const now = Date.now();
-      drawKnob(ctx, 105, 166, 'LEFT', this.knobs.left, this.lastTurn.left, now - this.flash.left < 250);
-      drawKnob(ctx, 225, 166, 'RIGHT', this.knobs.right, this.lastTurn.right, now - this.flash.right < 250);
+      drawKnob(ctx, L.leftKnob, 'LEFT', this.knobs.left, this.lastTurn.left, now - this.flash.left < 250);
+      drawButton(ctx, L.up.x, L.up.y, L.up.w, L.up.h, '▲ UP', this.held.has('UP'), led(7));
+      drawButton(ctx, L.down.x, L.down.y, L.down.w, L.down.h, '▼ DN', this.held.has('DOWN'), led(8));
+      drawKnob(ctx, L.rightKnob, 'RIGHT', this.knobs.right, this.lastTurn.right, now - this.flash.right < 250);
 
-      // title, last event, raw report and LED state in the middle
+      // title, last event, raw report and LED state above them
+      const x = L.textX, maxW = 240;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#8b98a5'; ctx.font = '600 12px system-ui, sans-serif';
-      ctx.fillText(`INPUT TEST${this.panel ? ' · ' + this.panel.id : ''}`, 160, 14);
+      ctx.fillText(`INPUT TEST${this.panel ? ' · ' + this.panel.id : ''}`, x, 14, maxW);
       ctx.fillStyle = '#ffd166'; ctx.font = '600 14px system-ui, sans-serif';
-      ctx.fillText(this.last, 160, 44, 200);
+      ctx.fillText(this.last, x, 40, maxW);
       ctx.fillStyle = '#9fd2ff'; ctx.font = '500 11px ui-monospace, monospace';
-      ctx.fillText(`raw 0x${this.lastMask.toString(16).padStart(4, '0')} · reports ${this.reports}`, 160, 70);
+      ctx.fillText(`raw 0x${this.lastMask.toString(16).padStart(4, '0')} · reports ${this.reports}`, x, 64, maxW);
       const ledText = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => (led(i) ? '●' : '○')).join(' ');
-      ctx.fillText(`LEDs 1-8  ${ledText}`, 160, 90);
+      ctx.fillText(`LEDs 1-8  ${ledText}`, x, 82, maxW);
       ctx.fillStyle = '#5d6b78'; ctx.font = '500 10px system-ui, sans-serif';
-      ctx.fillText('hold UP + DOWN together to leave this screen', 160, 228);
+      ctx.fillText('hold UP + DOWN together to leave this screen', x, L.exitHintY, maxW);
       if (this.panel && !this.panel.buttonsConnected) {
         ctx.fillStyle = '#ff8c6a'; ctx.font = '600 11px system-ui, sans-serif';
-        ctx.fillText('buttons not linked yet: click “Connect knobs & buttons”', 160, 112, 200);
+        ctx.fillText('buttons not linked yet: click “Connect knobs & buttons”', x, 102, maxW);
       }
       ctx.restore();
     },
@@ -106,8 +121,7 @@ function drawButton(ctx, x, y, w, h, label, down, ledOn) {
   ctx.beginPath(); ctx.arc(x + 8, y + h / 2, 3.5, 0, 2 * Math.PI); ctx.fill();
 }
 
-function drawKnob(ctx, cx, cy, name, count, lastDir, glowing) {
-  const r = 34;
+function drawKnob(ctx, { x: cx, y: cy, r }, name, count, lastDir, glowing) {
   ctx.fillStyle = glowing ? '#3b5d80' : '#1f2a36';
   ctx.strokeStyle = glowing ? '#ffd166' : '#3a4756';
   ctx.lineWidth = 3;
@@ -121,5 +135,5 @@ function drawKnob(ctx, cx, cy, name, count, lastDir, glowing) {
   ctx.fillStyle = '#e6edf3'; ctx.font = '700 15px system-ui, sans-serif';
   ctx.fillText(`${count > 0 ? '+' : ''}${count}`, cx, cy + 2);
   ctx.fillStyle = '#8b98a5'; ctx.font = '600 11px system-ui, sans-serif';
-  ctx.fillText(`${name} ${lastDir > 0 ? '↻' : lastDir < 0 ? '↺' : ''}`, cx, cy + r + 10);
+  ctx.fillText(`${name} ${lastDir > 0 ? '↻' : lastDir < 0 ? '↺' : ''}`, cx, cy + r + 11);
 }
