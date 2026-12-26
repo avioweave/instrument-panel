@@ -350,3 +350,19 @@ test('forget(): panel closes, permission is dropped, reconnect finds nothing, Co
   const again = await panels.connectPanel(); await settle();
   assert.equal(again.buttons, 'linked');
 });
+
+test('Step 2: picking the buttons of a panel that is already linked gives a clear message', async () => {
+  const mock = createMockPanels(2);
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const first = await panels.connectPanel(); await settle();
+  assert.equal(first.buttons, 'linked');
+  await panels.connect(); await settle();
+  const linkedHid = first.panel.hidDevice;
+  const real = mock.hid.requestDevice;
+  mock.hid.requestDevice = async () => [linkedHid];          // the user picks the wrong one of two same-named rows
+  await assert.rejects(panels.connectButtons(), /already belong to panel .*pick the other one/);
+  assert.ok(panels.buttonsMissing);                           // Step 2 stays up
+  mock.hid.requestDevice = real;
+  await panels.connectButtons(); await settle();
+  assert.ok(!panels.buttonsMissing);
+});

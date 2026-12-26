@@ -127,7 +127,13 @@ export class FlightPanels extends EventTarget {
     if (!this.hid) throw new Error('This browser has no WebHID. Use Chrome or Edge on a secure (https) page.');
     const chosen = await this.hid.requestDevice({ filters: FILTERS });
     if (!chosen.length) throw new Error('No device chosen. If the panel is missing from the list, the browser does not allow its button interface.');
-    for (const d of chosen) await this._offerButtons(d);
+    // Chrome lists every panel under the same name, including ones already linked; say so instead of doing nothing.
+    const fresh = chosen.filter((d) => !this.panels.some((p) => p.hidDevice === d));
+    if (!fresh.length) {
+      const owner = this.panels.find((p) => p.hidDevice === chosen[0]);
+      throw new Error(`Those buttons already belong to panel “${owner?.id}”. Chrome shows both panels with the same name: try again and pick the other one.`);
+    }
+    for (const d of fresh) await this._offerButtons(d);
   }
 
   /** Close every panel (LEDs off, screen cleared). */
