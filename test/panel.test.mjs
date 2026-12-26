@@ -227,7 +227,7 @@ test('input test screen follows buttons, knobs and LEDs', async () => {
   screen.onChange = () => changes++;
   mock.press('S2');
   assert.ok(screen.held.has('S2'));
-  assert.equal(screen.last, 'S2 button: pressed');
+  assert.equal(screen.last, 'S2 button: pressed, light on');       // each press switches its own LED
   mock.release('S2');
   mock.turn('right', 3); mock.turn('left', -2);
   assert.deepEqual(screen.knobs, { left: -2, right: 3 });
@@ -239,7 +239,11 @@ test('input test screen follows buttons, knobs and LEDs', async () => {
   const ctx = fakeCtx();
   screen.draw(ctx);
   assert.ok(ctx.texts.includes('+3') && ctx.texts.includes('-2'));
-  assert.ok(ctx.texts.some((s) => s.startsWith('LEDs 1-8') && s.includes('○ ○ ○ ● ○')));
+  assert.ok(ctx.texts.some((s) => s.startsWith('LEDs 1-8') && s.includes('○ ● ○ ● ○ ○ ● ●')));
+  await settle();
+  assert.deepEqual(mock.leds, { 2: true, 4: true, 7: true, 8: true });   // the real panel got the light commands
+  mock.release('UP'); mock.press('UP');                                   // pressing again turns it off
+  assert.equal(panel.leds.get(7), false);
   assert.ok(ctx.texts.includes(`INPUT TEST · ${panel.id}`));
 });
 

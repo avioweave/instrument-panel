@@ -6,7 +6,8 @@
 //   test.draw(ctx);                                // paint it on any 320x240 canvas (page mirror or panel screen)
 //
 // Show the same canvas on the page and on the panel: even if the panel's screen stays dark, the page mirror tells
-// you whether the buttons and knobs reach the browser.
+// you whether the buttons and knobs reach the browser. Each button press also switches that button's own light on or
+// off, which tests the LEDs (set test.toggleLeds = false to turn that off).
 //
 // The layout follows the hardware (checked on a real panel): S1-S6 run down the left edge of the screen (each with
 // an LED); below the screen sit the left knob (bottom left), the UP/DOWN page buttons stacked in the middle
@@ -39,6 +40,7 @@ export function createInputTest(panel = null) {
     lastMask: 0,
     reports: 0,
     leds: null,                          // Map of LED index -> on (taken from the panel)
+    toggleLeds: true,                    // each press switches that button's light, so the LEDs can be tested
     onChange: null,
     panel: null,
     /** true while UP and DOWN are both held: apps use it as "leave the input test" */
@@ -52,6 +54,13 @@ export function createInputTest(panel = null) {
         const { control, pressed } = e.detail;
         if (pressed) this.held.add(control); else this.held.delete(control);
         this.last = `${NICE[control] || control + ' button'}: ${pressed ? 'pressed' : 'released'}`;
+        // LED test: each press switches that button's own light on or off (S1-S6 = LEDs 1-6, UP = 7, DOWN = 8)
+        const led = control === 'UP' ? 7 : control === 'DOWN' ? 8 : BUTTON_ORDER.indexOf(control) + 1;
+        if (pressed && led > 0 && this.toggleLeds && p.setLed) {
+          const on = !p.leds?.get(led);
+          p.setLed(led, on);
+          this.last += `, light ${on ? 'on' : 'off'}`;
+        }
         this.onChange?.();
       });
       p.addEventListener('knob', (e) => {
