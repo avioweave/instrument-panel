@@ -230,6 +230,14 @@ export class FlightPanel extends EventTarget {
     }
   }
 
+  /** Close the panel and make the browser forget it, so the next Connect shows the choosers again. */
+  async forget() {
+    const usb = this.usbDevice, hid = this.hidDevice;
+    await this.close();
+    try { await usb?.forget?.(); } catch { /* older Chrome: no forget() */ }
+    try { await hid?.forget?.(); } catch { /* ignore */ }
+  }
+
   _dropDisplay(message) {
     const was = this.displayConnected;
     this.epOut = null; this.epIn = null; this.queue = Promise.resolve();

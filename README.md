@@ -85,13 +85,15 @@ a click.
   - `connectButtons()` links a panel's buttons and knobs (the buttons chooser only); `buttonsMissing` is true
     while some screen still has no buttons
   - `reconnect()` reopens every panel the site is already allowed to use; `permittedDevices()` lists them
+  - `forget(panel)` disconnects a panel and drops the browser's permission for it, so the next `connectPanel()`
+    shows the choosers again (handy for testing first-time setup)
   - `panels` lists the open panels; events `connect`, `disconnect`, `buttons`, `pairing`
 - `FlightPanel`: one physical panel.
   - `id`: the USB serial number if the panel has one, otherwise `panel 1`, `panel 2`… in connection order
   - `drawCanvas(canvasOrImageData)`: newest picture wins, unchanged pictures are skipped, at most one picture
     every `minFrameMs`
   - `setLed(index, on)` / `setLeds({...})`: 1-6 = S1-S6, 7 = up arrow, 8 = down arrow
-  - `clear()`, `close()`
+  - `clear()`, `close()`, `forget()` (close and drop the browser's permission)
   - events `button` `{control, pressed}`, `knob` `{knob, delta}`, `input` (raw reports), `disconnect`, `error`
   - `userData`: free space for your app (the demo keeps each panel's gauge choice here)
 - `createInputTest(panel)`: the setup/debug screen above. `draw(ctx)` paints it on any 320x240 canvas, `onChange`

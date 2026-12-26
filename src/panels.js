@@ -136,6 +136,13 @@ export class FlightPanels extends EventTarget {
     this.panels = [];
   }
 
+  /** Disconnect one panel and drop the browser's permission for it (USB and HID), e.g. to test the first-time Connect. */
+  async forget(panel) {
+    await panel.forget();
+    this.panels = this.panels.filter((p) => p !== panel);
+    this._emit('disconnect', { panel });
+  }
+
   // ---------------------------------------------------------------- internals
   _idFor(device) {
     this.count++;

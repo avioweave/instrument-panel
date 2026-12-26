@@ -125,6 +125,11 @@ export function createMockPanels(n = 1, opts = {}) {
     if (!fresh) throw new DOMException('Must be handling a user gesture to show a permission request.', 'SecurityError');
     fresh = false;
   };
+  // forget() drops the site's permission, like the real USBDevice.forget() / HIDDevice.forget()
+  for (const x of mocks) {
+    x.usbDevice.forget = async () => { await x.usbDevice.close(); grantedUsb.delete(x); };
+    x.hidDevice.forget = async () => { await x.hidDevice.close(); grantedHid.delete(x); };
+  }
   // The real chooser lets the user pick one device; here it hands out the first one not granted yet.
   usb.requestDevice = async ({ filters }) => {
     useClick();

@@ -334,3 +334,19 @@ test('connectPanel with two panels: each click adds one whole panel', async () =
   assert.equal(a.panel.hidDevice, bus.panels[0].hidDevice);
   assert.equal(b.panel.hidDevice, bus.panels[1].hidDevice);
 });
+
+test('forget(): panel closes, permission is dropped, reconnect finds nothing, Connect works again', async () => {
+  const mock = createMockPanel();
+  const panels = new FlightPanels({ usb: mock.usb, hid: mock.hid });
+  const { panel } = await panels.connectPanel(); await settle();
+  const gone = [];
+  panels.addEventListener('disconnect', (e) => gone.push(e.detail.panel));
+  await panels.forget(panel);
+  assert.deepEqual(gone, [panel]);
+  assert.equal(panels.panels.length, 0);
+  assert.ok(!panel.displayConnected && !panel.buttonsConnected);
+  assert.equal((await mock.usb.getDevices()).length, 0);
+  assert.equal((await mock.hid.getDevices()).length, 0);
+  const again = await panels.connectPanel(); await settle();
+  assert.equal(again.buttons, 'linked');
+});
