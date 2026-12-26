@@ -6,7 +6,7 @@
 //   - a vendor-specific interface (class 0xFF): bulk OUT for commands + images, bulk IN for replies -> WebUSB
 // Every command is a 44-byte header of eleven big-endian uint32 words; an image follows its header as raw pixels.
 //
-// Reimplemented here from the documented behaviour (no code copied); sources, all read on 2026-12-25:
+// Reimplemented here from the documented behavior (no code copied); sources, all read on 2026-12-25:
 //   - EasyNetDev "Saitek-FIP" (github.com/EasyNetDev/Saitek-FIP README + gitlab.com/EasyNetDev/Saitek-FIP, Apache-2.0):
 //     USB captures of DirectOutputService (init 0x0a, image 0x06 + 230400 bytes, LED 0x18 with index 1-8, clear 0x13),
 //     24-bit BGR bottom-up rows (BMP pixel layout), ~200 ms between images from the Windows software.

@@ -15,7 +15,7 @@ const flight = makeFlight();
 
 // ---------------------------------------------------------------- the screens
 // Everything the panel can show. The six gauges come first (buttons S1-S6 pick them); after them a clock, which is
-// here to prove the panel is just a small colour screen: draw whatever you like.
+// here to prove the panel is just a small color screen: draw whatever you like.
 const SCREENS = [...GAUGES, { name: 'Clock', draw: drawClock }];
 
 // ---------------------------------------------------------------- the dashboard: one 320x240 canvas per screen

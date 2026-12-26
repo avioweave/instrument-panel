@@ -19,7 +19,7 @@ export function makeWorld(canvas) {
   grass.rotation.x = -Math.PI / 2;
   scene.add(grass);
 
-  // runway 36 (pointing north): 900 m long, 30 m wide, centre line dashes
+  // runway 36 (pointing north): 900 m long, 30 m wide, center line dashes
   const runway = new THREE.Mesh(new THREE.PlaneGeometry(30, 900), new THREE.MeshLambertMaterial({ color: 0x3a3d40 }));
   runway.rotation.x = -Math.PI / 2;
   runway.position.set(0, 0.05, -250);

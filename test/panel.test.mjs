@@ -269,7 +269,7 @@ test('input test layout: UP/DOWN stacked between the knobs, labels clear of the 
   const [leftX, leftLabelY] = at.LEFT, [rightX, rightLabelY] = at.RIGHT;
   // knobs bottom left / bottom right, arrows in the middle between them, UP above DOWN in one column
   assert.ok(leftX < upX && upX < rightX, `UP x ${upX} not between knobs ${leftX}..${rightX}`);
-  assert.ok(Math.abs(upX - (leftX + rightX) / 2) < 12, 'arrows centred between the knobs');
+  assert.ok(Math.abs(upX - (leftX + rightX) / 2) < 12, 'arrows centered between the knobs');
   assert.ok(Math.abs(upX - dnX) < 1 && upY < dnY, 'UP stacked above DOWN');
   assert.ok(L.up.x > L.leftKnob.x + L.leftKnob.r && L.up.x + L.up.w < L.rightKnob.x - L.rightKnob.r, 'arrow boxes do not touch the knobs');
   assert.ok(L.down.y + L.down.h > L.leftKnob.y - L.leftKnob.r && L.up.y < L.leftKnob.y + L.leftKnob.r, 'arrows share the knob row');

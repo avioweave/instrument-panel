@@ -1,4 +1,4 @@
-// clock.js - a screen that is NOT a gauge, to show the panel is just a 320x240 colour display:
+// clock.js - a screen that is NOT a gauge, to show the panel is just a 320x240 color display:
 // you can draw anything on it. This one shows the time and a friendly hello.
 
 export function drawClock(ctx, flight) {

@@ -35,7 +35,7 @@ function startGauge(ctx, title) {
   ctx.translate(CX, CY);
 }
 
-// Text centred at (x, y) relative to the middle of the dial.
+// Text centered at (x, y) relative to the middle of the dial.
 function text(ctx, s, x, y, size, color = '#fff') {
   ctx.fillStyle = color;
   ctx.font = `600 ${size}px system-ui, sans-serif`;
@@ -70,7 +70,7 @@ function needle(ctx, angle, length, width = 6, color = '#fff') {
   ctx.beginPath(); ctx.arc(0, 0, 7, 0, 2 * Math.PI); ctx.fill();
 }
 
-// A coloured band along the rim, between two angles.
+// A colored band along the rim, between two angles.
 function band(ctx, from, to, color) {
   ctx.strokeStyle = color; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.arc(0, 0, R * 0.86, from, to); ctx.stroke();
@@ -154,7 +154,7 @@ export function drawTurnCoordinator(ctx, flight) {
   ctx.beginPath(); ctx.arc(0, 0, 10, 0, 2 * Math.PI); ctx.fill();
   ctx.fillRect(-2, -24, 4, 16);
   ctx.restore();
-  // the ball: centred when the turn is coordinated ("step on the ball" with the rudder)
+  // the ball: centered when the turn is coordinated ("step on the ball" with the rudder)
   ctx.fillStyle = '#2b2b22'; ctx.fillRect(-46, 26, 92, 18);
   ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1; ctx.strokeRect(-11, 26, 22, 18);
   ctx.fillStyle = '#111'; ctx.strokeStyle = '#999';

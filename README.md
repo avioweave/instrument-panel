@@ -4,7 +4,7 @@ AvioWeave Flight Instrument Panel. Part of the AvioWeave family of browser-based
 AvioWeave is a collection of open-source libraries that connects physical flight simulator hardware to web browsers,
 enabling cross-platform cockpit integration without manufacturer-specific desktop software.
 
-This library drives a USB flight instrument panel straight from a web page. The panel is simply a 320 × 240 colour
+This library drives a USB flight instrument panel straight from a web page. The panel is simply a 320 × 240 color
 screen with eight LEDs, eight buttons and two knobs, so you can draw **anything** on it: gauges, a map, a clock, a
 score. It shows any canvas on the panel's screen, lights its LEDs, and reads its buttons and knobs. Plain JavaScript
 modules, no dependencies, no build step.
@@ -42,7 +42,7 @@ cockpit components into a unified experience.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | Confirmed with one panel and with two panels at once, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. Knob pairing (above) is tested on pretend panels so far. |
+| macOS + Chrome | Confirmed with one panel and with two panels at once, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. Knob pairing (see "More than one panel") is tested on pretend panels so far. |
 | Windows + Chrome/Edge (Zadig / WinUSB) | Not yet tested on hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on hardware. |
 
@@ -225,7 +225,7 @@ rows bottom-up (the pixel layout of a 24-bit BMP file).
 
 ### Sources
 
-Reimplemented from the documented behaviour below; no code was copied from any of them.
+Reimplemented from the documented behavior below; no code was copied from any of them.
 
 - EasyNetDev, **Saitek-FIP** ([GitHub](https://github.com/EasyNetDev/Saitek-FIP),
   [GitLab](https://gitlab.com/EasyNetDev/Saitek-FIP), Apache-2.0): USB captures of the Windows software (init,

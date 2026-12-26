@@ -17,14 +17,14 @@
 const BUTTON_ORDER = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
 
 // Where everything is drawn on the 320x240 screen (exported so tests can check the layout).
-// The knobs and the arrows share one row at the bottom; the text lines sit above them, centred on the area right
+// The knobs and the arrows share one row at the bottom; the text lines sit above them, centered on the area right
 // of the S buttons; the knob labels end well above the exit hint at the bottom edge.
 export const LAYOUT = {
   soft: { x: 6, y: 8, w: 44, h: 26, step: 38 },        // S1-S6, one below the other
-  textX: 188,                                          // centre of the free area right of the S buttons
+  textX: 188,                                          // center of the free area right of the S buttons
   leftKnob: { x: 100, y: 160, r: 32 },
   rightKnob: { x: 276, y: 160, r: 32 },
-  up: { x: 162, y: 131, w: 52, h: 26 },                // UP above DOWN, centred between the knobs
+  up: { x: 162, y: 131, w: 52, h: 26 },                // UP above DOWN, centered between the knobs
   down: { x: 162, y: 163, w: 52, h: 26 },
   exitHintY: 228,
 };

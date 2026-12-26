@@ -3,7 +3,7 @@
 // Checks: no page errors, gauges are drawn, the toy plane takes off and turns with the keyboard, the exact canvas
 // the dashboard shows reaches two mock panels (each with its own gauge), the page mirror matches the panel, and
 // eight pretend panels pair by knob dial in a shuffled order (?mock=1&panels=8).
-// require() honours NODE_PATH (ESM imports don't), so a shared Playwright install works: NODE_PATH=... node ...
+// require() honors NODE_PATH (ESM imports don't), so a shared Playwright install works: NODE_PATH=... node ...
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
