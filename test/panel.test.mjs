@@ -527,8 +527,13 @@ test('pairing screen: big number, the knob instruction, and what is being dialed
   const ctx = fakeCtx();
   drawPairingScreen(ctx, { number: 3, highlighted: true, dialing: [3], id: 'panel 3' });
   assert.ok(ctx.texts.includes('3'));
-  assert.ok(ctx.texts.includes('Turn a knob on this panel') && ctx.texts.includes('to show 3, then press any button'));
+  assert.ok(ctx.texts.includes('TARGET'), 'the dialed screen says TARGET in big letters');
+  assert.ok(ctx.texts.includes('The knob you turned controls this screen'));
   assert.ok(ctx.texts.includes('Dialing: 3'));
+  const idle = fakeCtx();
+  drawPairingScreen(idle, { number: 2, dialing: [3], id: 'panel 2' });
+  assert.ok(!idle.texts.includes('TARGET'), 'screens nobody is dialing do not say TARGET');
+  assert.ok(idle.texts.includes('Turn a knob on this panel') && idle.texts.includes('to show 2, then press any button'));
   const many = fakeCtx();
   drawPairingScreen(many, { number: 1, dialing: Array.from({ length: 18 }, (_, i) => i + 1) });
   const lines = many.texts.filter((t) => /Dialing|\d, \d/.test(t));

@@ -134,7 +134,7 @@ panels.addEventListener('connect', (e) => {
   panel.addEventListener('error', (ev) => log(`panel “${panel.id}”: ${ev.detail.message}`));
 });
 panels.addEventListener('buttons', (e) => { updateRow(e.detail.panel); updateStep2(); showDialing(); log(`panel “${e.detail.panel.id}”: buttons and knobs linked`); });
-panels.addEventListener('pairing', (e) => { updateRow(e.detail.panel); showDialing(); log(`panel “${e.detail.panel.id}” shows number ${e.detail.number}: on that panel, turn a knob until its own screen turns yellow (dial ${e.detail.number}), then press any button`); });
+panels.addEventListener('pairing', (e) => { updateRow(e.detail.panel); showDialing(); log(`panel “${e.detail.panel.id}” shows number ${e.detail.number}: on that panel, turn a knob until its own screen turns yellow and says TARGET (dial ${e.detail.number}), then press any button`); });
 panels.addEventListener('dial', (e) => { showDialing(); log(`buttons dial ${e.detail.value}` + (e.detail.target ? ` (panel “${e.detail.target.id}”)` : ' (already linked: turn on)')); });
 panels.addEventListener('disconnect', (e) => { e.detail.panel.userData.row?.remove(); updateStep2(); showDialing(); log(`panel “${e.detail.panel.id}” disconnected`); });
 

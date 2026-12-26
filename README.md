@@ -40,9 +40,12 @@ cockpit components into a unified experience.
 
 ## Tested hardware
 
+Tested on the Logitech G Saitek Pro Flight Instrument Panel, model number **J-U0008** (USB vendor 0x06a3, product
+0xa2ae).
+
 | System | Status |
 | --- | --- |
-| macOS + Chrome | Confirmed with one panel and with two panels at once, December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. Knob pairing (see "More than one panel") is tested on pretend panels so far. |
+| macOS + Chrome | Confirmed with one panel and with two panels at once (model J-U0008), December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. Knob pairing (see "More than one panel") works with two real panels. |
 | Windows + Chrome/Edge (Zadig / WinUSB) | Not yet tested on hardware. |
 | Linux + Chrome (udev rule) | Not yet tested on hardware. |
 
@@ -136,10 +139,10 @@ same name, in a changing order). With one panel they link by themselves. With se
 1. Every screen without buttons shows its own big number (1, 2, 3 …) and **"Turn a knob on this panel to show 1,
    then press any button"**.
 2. Every panel's buttons have their own dial, starting at 1. Turn either knob on a panel: the dial goes up or down
-   (after the last number it wraps back to 1), and the screen showing that number turns yellow with all 8 LEDs on,
+   (after the last number it wraps back to 1), and the screen showing that number turns yellow, says **TARGET** in big letters and lights all 8 LEDs,
    so you can see which screen you are tuned to. Every screen also shows what is being dialed (`Dialing: 3`, or a
    list when several panels are waiting).
-3. When the yellow screen is the one on the same panel, press any button. Those buttons now belong to that screen.
+3. When the TARGET screen is the one on the same panel, press any button. Those buttons now belong to that screen.
 
 Turning a knob is easier than finding a particular button on panels that aren't bolted down, and it works for any
 number of panels (tested with 8 and 18 pretend panels). Numbers don't change while you pair. Pressing while the

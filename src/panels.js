@@ -380,11 +380,23 @@ export function drawPairingScreen(g, { number, highlighted = false, dialing = []
   const fg = highlighted ? '#000' : '#fff', accent = highlighted ? '#000' : '#ffd166', dim = highlighted ? '#333' : '#9fd2ff';
   g.fillStyle = highlighted ? '#ffd166' : '#000'; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = accent; g.font = '800 100px system-ui, sans-serif'; g.fillText(String(number), W / 2, 74);
+  if (highlighted) {
+    // Lewis, Dec 26: besides the highlight, a big word that says "this is the screen these knobs will control"
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, 52);
+    g.fillStyle = '#ffd166'; g.font = '900 42px system-ui, sans-serif'; g.fillText('TARGET', W / 2, 28, W - 16);
+    g.fillStyle = accent; g.font = '800 72px system-ui, sans-serif'; g.fillText(String(number), W / 2, 96);
+  } else {
+    g.fillStyle = accent; g.font = '800 100px system-ui, sans-serif'; g.fillText(String(number), W / 2, 74);
+  }
   // the last argument (max width) squeezes a line rather than letting it run off the screen
   g.fillStyle = fg; g.font = '600 17px system-ui, sans-serif';
-  g.fillText('Turn a knob on this panel', W / 2, 146, W - 16);
-  g.fillText(`to show ${number}, then press any button`, W / 2, 170, W - 16);
+  if (highlighted) {
+    g.fillText('The knob you turned controls this screen', W / 2, 146, W - 16);
+    g.fillText('Press any button on that panel to link it', W / 2, 170, W - 16);
+  } else {
+    g.fillText('Turn a knob on this panel', W / 2, 146, W - 16);
+    g.fillText(`to show ${number}, then press any button`, W / 2, 170, W - 16);
+  }
   // "Dialing: 3" when one set of buttons is waiting, otherwise every dial (wrapped onto a second line if long)
   g.fillStyle = dim; g.font = '500 13px system-ui, sans-serif';
   const words = dialing.length ? dialing.join(', ') : 'nothing yet';
