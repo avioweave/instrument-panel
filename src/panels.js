@@ -39,7 +39,7 @@ export class FlightPanels extends EventTarget {
   /**
    * @param {object} [o]  { usb, hid } default to navigator.usb / navigator.hid (tests pass mocks);
    *                      every other option (minFrameMs, flip, rgb, reverseKnobs) is passed to each FlightPanel.
-   *                      drawPrompts: false to draw the "press S1" pairing screens yourself.
+   *                      drawPrompts: false to draw the "press any button" / "wait" pairing screens yourself.
    */
   constructor(o = {}) {
     super();
@@ -138,8 +138,8 @@ export class FlightPanels extends EventTarget {
   }
 
   /**
-   * Unlink every panel's buttons and ask again: each screen shows "press S1", "press S2"... and the buttons that press
-   * it get that screen. Use it when two panels' buttons ended up crossed (both look the same in Chrome's chooser).
+   * Unlink every panel's buttons and ask again, one screen at a time ("press any button on this panel"); the buttons
+   * that press get that screen. Use it when two panels' buttons ended up crossed (both look the same in Chrome's chooser).
    */
   pairAgain() {
     for (const p of this.panels) {
@@ -216,7 +216,7 @@ export class FlightPanels extends EventTarget {
     this.waitingButtons = this.waitingButtons.filter((h) => h !== hidDevice);
     hidDevice.removeEventListener('inputreport', hidDevice._pairListener);
     await panel.attachButtons(hidDevice);
-    if (panel.userData.pairButton) { panel.setLed(SOFT.indexOf(panel.userData.pairButton) + 1, false); delete panel.userData.pairButton; panel.frame.lastHash = null; }
+    if (panel.userData.pairButton) { panel.setLeds(new Array(8).fill(false)); delete panel.userData.pairButton; panel.frame.lastHash = null; }
     this._emit('buttons', { panel });
     this._updatePairing();
   }
@@ -230,23 +230,24 @@ export class FlightPanels extends EventTarget {
     // them all under the same name in a shifting order, so a guess could cross them: ask for a press instead.
     const shown = this.panels.filter((p) => p.displayConnected).length;
     if (shown === 1 && screens.length === 1 && waiting.length === 1) { this._link(screens[0], waiting[0]); return; }
-    // Several possible matches: give each unlinked screen its own button to press.
-    // A screen keeps the button it already asked for, so the prompt never changes while you are pressing.
-    const used = new Set(screens.map((p) => p.userData.pairButton).filter(Boolean));
-    screens.forEach((panel) => {
-      if (panel.userData.pairButton) return;
-      const button = SOFT.find((b) => !used.has(b)) || SOFT[0];
-      used.add(button);
-      panel.userData.pairButton = button;
-      this._emit('pairing', { panel, button });
-      if (this.drawPrompts) drawPairPrompt(panel, button);
+    // Several panels: link them ONE AT A TIME. The active screen says "press any button on this panel" with all its
+    // lights on; the others say "wait". Any press from not-yet-linked buttons goes to the active screen. This works
+    // for any number of panels (the old "press S1 / S2" scheme ran out at six).
+    const active = screens[0];
+    screens.forEach((panel, i) => {
+      const want = panel === active ? 'ANY' : 'WAIT';
+      if (panel.userData.pairButton === want) return;
+      panel.userData.pairButton = want;
+      if (want === 'ANY') this._emit('pairing', { panel, button: 'any', index: this.panels.indexOf(panel) + 1, total: this.panels.length });
+      if (this.drawPrompts) drawPairPrompt(panel, want, this.panels.indexOf(panel) + 1, this.panels.length);
     });
     for (const hidDevice of waiting) {
       if (hidDevice._pairListener) continue;
       hidDevice._pairListener = (e) => {
         const mask = reportMask(new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength));
-        const panel = this.panels.find((p) => !p.hidDevice && p.userData.pairButton && (mask & BITS[p.userData.pairButton]));
-        if (panel) { hidDevice._pairListener && hidDevice.removeEventListener('inputreport', hidDevice._pairListener); delete hidDevice._pairListener; this._link(panel, hidDevice); }
+        if (!mask) return;                                   // a release, not a press
+        const panel = this.panels.find((p) => !p.hidDevice && p.userData.pairButton === 'ANY');
+        if (panel) { hidDevice.removeEventListener('inputreport', hidDevice._pairListener); delete hidDevice._pairListener; this._link(panel, hidDevice); }
       };
       hidDevice.addEventListener('inputreport', hidDevice._pairListener);
     }
@@ -268,18 +269,22 @@ export class FlightPanels extends EventTarget {
 }
 
 // "Press S2 on this panel" screen, drawn with OffscreenCanvas when the browser has it (not in Node tests).
-function drawPairPrompt(panel, button) {
+function drawPairPrompt(panel, state, n, total) {
   if (typeof OffscreenCanvas === 'undefined') return;
   const canvas = new OffscreenCanvas(W, H);
   const g = canvas.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '600 18px system-ui, sans-serif'; g.fillText('Link this panel\u2019s buttons:', W / 2, 70);
-  g.font = '700 44px system-ui, sans-serif'; g.fillStyle = '#ffd166'; g.fillText(`press ${button}`, W / 2, 125);
-  g.font = '500 14px system-ui, sans-serif'; g.fillStyle = '#9fd2ff'; g.fillText(`Panel id: ${panel.id}`, W / 2, 185);
-  // point at the button: S1-S6 run down the left edge
-  const y = 20 + SOFT.indexOf(button) * 40;
-  g.fillStyle = '#ffd166'; g.beginPath(); g.moveTo(4, y); g.lineTo(20, y - 9); g.lineTo(20, y + 9); g.closePath(); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (state === 'ANY') {
+    g.fillStyle = '#fff'; g.font = '600 18px system-ui, sans-serif'; g.fillText('Link this panel\u2019s buttons:', W / 2, 60);
+    g.fillStyle = '#ffd166'; g.font = '700 30px system-ui, sans-serif'; g.fillText('press any button', W / 2, 108);
+    g.fillText('on this panel', W / 2, 144);
+  } else {
+    g.fillStyle = '#9aa7b4'; g.font = '600 24px system-ui, sans-serif'; g.fillText('Wait\u2026', W / 2, 100);
+    g.font = '500 15px system-ui, sans-serif'; g.fillText('linking another panel first', W / 2, 135);
+  }
+  g.font = '500 14px system-ui, sans-serif'; g.fillStyle = '#9fd2ff';
+  g.fillText(`Panel ${n} of ${total}  \u00b7  id ${panel.id}`, W / 2, 200);
   panel.drawCanvas(canvas);
-  panel.setLed(SOFT.indexOf(button) + 1, true);
+  panel.setLeds(new Array(8).fill(state === 'ANY'));          // all lights on = this is the one to press
 }

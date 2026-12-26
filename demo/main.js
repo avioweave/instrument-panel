@@ -127,7 +127,7 @@ panels.addEventListener('connect', (e) => {
   panel.addEventListener('error', (ev) => log(`panel “${panel.id}”: ${ev.detail.message}`));
 });
 panels.addEventListener('buttons', (e) => { updateRow(e.detail.panel); updateStep2(); log(`panel “${e.detail.panel.id}”: buttons and knobs linked`); });
-panels.addEventListener('pairing', (e) => { log(`press ${e.detail.button} on the panel whose screen says so (panel “${e.detail.panel.id}”)`); });
+panels.addEventListener('pairing', (e) => { log(`panel ${e.detail.index} of ${e.detail.total} (“${e.detail.panel.id}”): press any button on the panel whose lights are all on`); });
 panels.addEventListener('disconnect', (e) => { e.detail.panel.userData.row?.remove(); updateStep2(); log(`panel “${e.detail.panel.id}” disconnected`); });
 
 function updateRow(panel) {
@@ -197,7 +197,7 @@ function frame(now) {
   if (now - lastPanelSend > 100) {
     lastPanelSend = now;
     for (const panel of panels.panels) {
-      if (panel.userData.pairButton) continue;                    // the "press S1" linking screen is showing
+      if (panel.userData.pairButton) continue;                    // the "press any button" linking screen is showing
       if (panel.userData.gauge === INPUT_TEST) drawInputTest(panel);   // keeps the knob glow fading
       else panel.drawCanvas(dashboard[panel.userData.gauge].canvas);
     }

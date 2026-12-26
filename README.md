@@ -85,7 +85,7 @@ a click.
   - `connectButtons()` links a panel's buttons and knobs (the buttons chooser only); `buttonsMissing` is true
     while some screen still has no buttons
   - `reconnect()` reopens every panel the site is already allowed to use; `permittedDevices()` lists them
-  - `pairAgain()` unlinks every panel's buttons and asks again ("press S1" on one screen, "S2" on the next)
+  - `pairAgain()` unlinks every panel's buttons and asks again, one panel at a time ("press any button on this panel")
   - `forgetAll()` closes every panel and drops all of the site's panel permissions (clean slate)
   - `forget(panel)` disconnects a panel and drops the browser's permission for it, so the next `connectPanel()`
     shows the choosers again (handy for testing first-time setup)
@@ -108,8 +108,10 @@ a click.
 Every panel is its own `FlightPanel` with its own picture, LEDs and events. Screens are told apart by USB serial
 number, or by connection order when there is none; show `panel.id` so you can label the real panels.
 The buttons arrive through WebHID, which does not report serial numbers. With one panel they link by themselves.
-With several, each unlinked screen shows **"press S1"**, **"press S2"**…; pressing that button on that panel links
-them. This happens again after a reload when two or more panels are connected.
+With several, the screens take turns: one shows **"press any button on this panel"** with all its lights on, the
+others say **"Wait…"**. Press any button or turn a knob on the lit panel, and the next one asks. This works for any
+number of panels. It happens again after a reload when two or more panels are connected, because the browser gives
+the button side of the device no serial number to remember it by.
 
 ## Browser support
 
