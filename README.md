@@ -45,6 +45,11 @@ cockpit components into a unified experience.
 Tested on the Logitech G Saitek Pro Flight Instrument Panel, model number **J-U0008** (USB vendor 0x06a3, product
 0xa2ae).
 
+Also seen on a real older Saitek-branded panel with the same USB ids (maker "Saitek", product name "Saitek Fip",
+device version 2.1.8): it connects with no changes, every button and both knobs work, and pictures reach its screen.
+Its USB layout matches the Logitech panel (a HID interface for the buttons, a vendor-specific interface with one
+512-byte bulk endpoint each way for the screen); only the endpoint numbers differ, and the library finds them by type.
+
 | System | Status |
 | --- | --- |
 | macOS + Chrome | Confirmed with one panel and with two panels at once (model J-U0008), December 2026: custom screen picture, all buttons, both knobs and the button LEDs work. One Connect click sets up both the screen and the buttons. No driver or setup needed. Knob pairing (see "More than one panel") works with two real panels. |
