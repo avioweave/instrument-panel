@@ -6,6 +6,8 @@ AvioWeave Flight Instrument Panel. Part of the AvioWeave family of browser-based
 AvioWeave is a collection of open-source libraries that connects physical flight simulator hardware to web browsers,
 enabling cross-platform cockpit integration without manufacturer-specific desktop software.
 
+**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+
 This library drives a USB flight instrument panel straight from a web page. The panel is simply a 320 × 240 color
 screen with eight LEDs, eight buttons and two knobs, so you can draw **anything** on it: gauges, a map, a clock, a
 score. It shows any canvas on the panel's screen, lights its LEDs, and reads its buttons and knobs. Plain JavaScript
