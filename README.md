@@ -2,6 +2,9 @@
 
 # AvioWeave Flight Instrument Panel
 
+<img src="icon.svg" width="72" height="72" alt="icon" align="right">
+
+
 ![AvioWeave Flight Instrument Panel: From browser to cockpit](docs/social-preview-640.jpg)
 
 AvioWeave Flight Instrument Panel. Part of the AvioWeave family of browser-based flight simulator peripherals.
